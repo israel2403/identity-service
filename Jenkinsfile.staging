@@ -11,7 +11,7 @@ pipeline {
         string(name: 'GIT_COMMIT', defaultValue: '', description: 'Full SHA of protected main')
     }
     environment {
-        STAGING_PUBLIC_URL = 'https://api.example.invalid'
+        STAGING_PUBLIC_URL = 'https://nahuatl-api.duckdns.org'
         CI_API = 'http://jenkins-controller:8080/job/identity-service-ci'
         SOURCE_REPO = 'https://github.com/israel2403/identity-service.git'
     }
