@@ -14,7 +14,7 @@ public class RegistrationMediaException extends RuntimeException {
     this.header = header;
   }
 
-  Header header() {
+  public Header header() {
     return header;
   }
 }

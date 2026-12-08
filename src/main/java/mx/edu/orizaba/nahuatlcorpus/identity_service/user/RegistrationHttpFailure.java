@@ -11,4 +11,15 @@ public class RegistrationHttpFailure extends RuntimeException {
     this.code = code;
     this.pointer = pointer;
   }
+  public int status() {
+    return status;
+  }
+
+  public String code() {
+    return code;
+  }
+
+  public String pointer() {
+    return pointer;
+  }
 }
