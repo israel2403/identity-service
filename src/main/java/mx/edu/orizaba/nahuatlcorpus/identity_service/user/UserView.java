@@ -20,7 +20,7 @@ public record UserView(
     roles = Set.copyOf(roles);
   }
 
-  static UserView from(UserAccount user) {
+  public static UserView from(UserAccount user) {
     return new UserView(
         user.getId(), user.getFullname(), user.getEmail(), user.getRoles(), user.getStatus(),
         user.getDefaultVariant(), user.getCreatedAt(), user.getVersion());

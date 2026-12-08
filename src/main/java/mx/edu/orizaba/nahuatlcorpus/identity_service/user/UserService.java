@@ -1,6 +1,7 @@
 package mx.edu.orizaba.nahuatlcorpus.identity_service.user;
 
 import jakarta.persistence.criteria.Predicate;
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -10,6 +11,7 @@ import mx.edu.orizaba.nahuatlcorpus.identity_service.jsonapi.ErrorCode;
 import mx.edu.orizaba.nahuatlcorpus.identity_service.jsonapi.JsonApiFailure;
 import mx.edu.orizaba.nahuatlcorpus.identity_service.jsonapi.JsonApiValidationFailure;
 import mx.edu.orizaba.nahuatlcorpus.identity_service.security.CurrentUser;
+import mx.edu.orizaba.nahuatlcorpus.identity_service.session.RefreshTokenStore;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -24,6 +26,8 @@ public class UserService {
   private static final Set<String> EDITABLE = Set.of("fullname", "defaultVariant", "roles", "status");
 
   private final UserAccountRepository accounts;
+  private final RefreshTokenStore refreshTokens;
+  private final Clock clock;
 
   @Transactional(readOnly = true)
   public boolean acceptsToken(UUID id, long version, Set<Role> roles) {
@@ -63,7 +67,8 @@ public class UserService {
 
   @Transactional
   public UserView update(CurrentUser actor, UUID id, int expectedVersion, JsonNode attributes) {
-    var user = readable(actor, id);
+    requireReadable(actor, id);
+    var user = accounts.lockById(id).orElseThrow(() -> new JsonApiFailure(ErrorCode.RESOURCE_NOT_FOUND));
     for (String field : attributes.propertyNames()) {
       if (!EDITABLE.contains(field)) {
         throw JsonApiFailure.pointer(ErrorCode.UNSUPPORTED_FIELD, "/data/attributes");
@@ -98,20 +103,28 @@ public class UserService {
     if (!violations.isEmpty()) {
       throw new JsonApiValidationFailure(violations);
     }
+    int previousRolesVersion = user.getRolesVersion();
     user.update(fullname, variant, roles, status);
     try {
       accounts.flush();
     } catch (OptimisticLockingFailureException failure) {
       throw versionConflict();
     }
+    if (user.getRolesVersion() != previousRolesVersion) {
+      refreshTokens.revokeUser(id, clock.instant());
+    }
     return UserView.from(user);
   }
 
   private UserAccount readable(CurrentUser actor, UUID id) {
+    requireReadable(actor, id);
+    return accounts.findById(id).orElseThrow(() -> new JsonApiFailure(ErrorCode.RESOURCE_NOT_FOUND));
+  }
+
+  private static void requireReadable(CurrentUser actor, UUID id) {
     if (!UserPolicy.canRead(actor.id(), actor.admin(), id)) {
       throw new JsonApiFailure(ErrorCode.RESOURCE_NOT_FOUND);
     }
-    return accounts.findById(id).orElseThrow(() -> new JsonApiFailure(ErrorCode.RESOURCE_NOT_FOUND));
   }
 
   private static JsonApiFailure versionConflict() {

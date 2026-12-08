@@ -51,7 +51,7 @@ public class UserAccountPersistenceIT {
   @Test
   void appliesMigrationsAndValidatesMapping() {
     assertEquals(
-        3,
+        4,
         jdbc.queryForObject(
             "SELECT count(*) FROM flyway_schema_history WHERE success = true", Integer.class));
     assertEquals(0L, repository.count());

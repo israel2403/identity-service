@@ -45,11 +45,23 @@ class JwtConfiguration {
   static final String ISSUER = "nahuatl-corpus";
 
   @Bean
-  JwtDecoder jwtDecoder(
+  JwtDecoder configuredJwtDecoder(
       @Value("${identity.jwt.jwk-set-uri:}") String jwkSetUri,
       @Value("${identity.jwt.public-key-location:}") String publicKeyLocation,
       ResourceLoader resources,
-      UserService users) {
+      UserService users,
+      TokenSigningKeys keys) {
+    if (!keys.available()) {
+      return jwtDecoder(jwkSetUri, publicKeyLocation, resources, users);
+    }
+    if (!jwkSetUri.isBlank() || !publicKeyLocation.isBlank()) {
+      throw new IllegalStateException("Configure exactly one JWT key source");
+    }
+    return validateWith(decoder(keys.publicKeys(), JWSAlgorithm.ES384), users);
+  }
+
+  JwtDecoder jwtDecoder(
+      String jwkSetUri, String publicKeyLocation, ResourceLoader resources, UserService users) {
     if (!jwkSetUri.isBlank() && !publicKeyLocation.isBlank()) {
       throw new IllegalStateException("Configure exactly one JWT key source");
     }
@@ -69,6 +81,10 @@ class JwtConfiguration {
                   algorithms.add(SignatureAlgorithm.ES384);
                 })
                 .build();
+    return validateWith(decoder, users);
+  }
+
+  private static JwtDecoder validateWith(NimbusJwtDecoder decoder, UserService users) {
     var standard = JwtValidators.createDefaultWithIssuer(ISSUER);
     decoder.setJwtValidator(jwt -> {
       var result = standard.validate(jwt);
@@ -93,13 +109,17 @@ class JwtConfiguration {
       } else {
         throw new IllegalArgumentException("Unsupported public key");
       }
-      var processor = new DefaultJWTProcessor<SecurityContext>();
-      processor.setJWSKeySelector(new JWSVerificationKeySelector<>(
-          algorithm, new ImmutableJWKSet<>(new JWKSet(jwk))));
-      return new NimbusJwtDecoder(processor);
+      return decoder(new JWKSet(jwk), algorithm);
     } catch (IOException | GeneralSecurityException | IllegalArgumentException failure) {
       throw new IllegalStateException("Invalid JWT public key configuration");
     }
+  }
+
+  private static NimbusJwtDecoder decoder(JWKSet keys, JWSAlgorithm algorithm) {
+    var processor = new DefaultJWTProcessor<SecurityContext>();
+    processor.setJWSKeySelector(new JWSVerificationKeySelector<>(
+        algorithm, new ImmutableJWKSet<>(keys)));
+    return new NimbusJwtDecoder(processor);
   }
 
   private static PublicKey parseKey(String pem) throws GeneralSecurityException {

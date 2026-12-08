@@ -16,12 +16,35 @@ Send `application/vnd.api+json` for request bodies and in `Accept`. The
 [error catalog](docs/error-catalog.json) defines the machine-readable error codes.
 A change to roles or status invalidates older JWTs for the account.
 
-Configure either `identity.jwt.jwk-set-uri` or `identity.jwt.public-key-location`
-for JWT verification. The JWK Set accepts ES384. A local public key uses a
-SubjectPublicKeyInfo PEM, such as `file:/path/to/public-key.pem`. Both the issuer
-and audience are `nahuatl-corpus`. JWT issuing is a separate feature. When the
-verification key is unconfigured, only anonymous registration and health
-remain available.
+## Sessions API
+
+- `POST /api/v1/sessions` accepts a JSON:API `sessions` resource with `email` and
+  `password` attributes. It returns a 15-minute access token and an opaque 30-day
+  refresh token. The user is linked and included in the response.
+- `POST /api/v1/sessions/refresh` accepts a `sessions` resource with a
+  `refreshToken` attribute. Save the returned replacement. Reusing a revoked
+  refresh token revokes the family, including any replacement.
+- `DELETE /api/v1/sessions/current` requires an access token in the Bearer header
+  and a `sessions` resource with a `refreshToken` attribute. It returns 204 after
+  revoking the refresh token family. Short-lived access tokens expire normally.
+- `GET /oauth2/jwks` publishes the public signing keys as a JWK Set for internal
+  consumers.
+
+Configure `identity.jwt.private-key-location` with an unencrypted PKCS#8 P-384 PEM
+mounted from a Secret, such as `file:/path/to/signing-key.pem`. During rotation,
+set `identity.jwt.previous-public-key-location` to the previous SubjectPublicKeyInfo
+public PEM. The service validates both keys directly and issues tokens with the new
+key. Remove the previous public key after outstanding access tokens expire. The
+issuer and audience are `nahuatl-corpus`.
+
+For verification without local signing, configure either `identity.jwt.jwk-set-uri`
+or `identity.jwt.public-key-location`. Local signing and these external verification
+settings are alternatives. Login and refresh cannot issue tokens without the signing key.
+
+Ten failed logins per normalized email and client address within 15 minutes trigger
+HTTP 429 with `Retry-After`. The in-memory limiter is per replica. It uses the
+servlet client address, which defaults to the TCP peer. A reverse-proxy deployment
+must configure trusted forwarded-address handling to use the original client address.
 
 ## Bootstrap the first administrator
 

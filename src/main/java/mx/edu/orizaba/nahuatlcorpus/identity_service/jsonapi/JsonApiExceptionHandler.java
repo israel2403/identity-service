@@ -16,11 +16,16 @@ import mx.edu.orizaba.nahuatlcorpus.identity_service.user.DuplicateEmailExceptio
 import mx.edu.orizaba.nahuatlcorpus.identity_service.user.RegistrationHttpFailure;
 import mx.edu.orizaba.nahuatlcorpus.identity_service.user.RegistrationMediaException;
 import mx.edu.orizaba.nahuatlcorpus.identity_service.user.RegistrationValidationException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
-@RestControllerAdvice(basePackages = "mx.edu.orizaba.nahuatlcorpus.identity_service.user")
+@RestControllerAdvice(basePackages = {
+    "mx.edu.orizaba.nahuatlcorpus.identity_service.user",
+    "mx.edu.orizaba.nahuatlcorpus.identity_service.session",
+    "mx.edu.orizaba.nahuatlcorpus.identity_service.security"
+})
 @RequiredArgsConstructor
 public class JsonApiExceptionHandler {
   private static final Logger LOG = LoggerFactory.getLogger(JsonApiExceptionHandler.class);
@@ -72,7 +77,14 @@ public class JsonApiExceptionHandler {
 
   @ExceptionHandler(JsonApiFailure.class)
   public ResponseEntity<String> apiFailure(JsonApiFailure failure) {
-    return response(failure.code().status(), failureDocument(failure));
+    var result = response(failure.code().status(), failureDocument(failure));
+    if (failure.retryAfter() == null) {
+      return result;
+    }
+    return ResponseEntity.status(result.getStatusCode())
+        .headers(result.getHeaders())
+        .header(HttpHeaders.RETRY_AFTER, failure.retryAfter().toString())
+        .body(result.getBody());
   }
 
   @ExceptionHandler(JsonApiValidationFailure.class)

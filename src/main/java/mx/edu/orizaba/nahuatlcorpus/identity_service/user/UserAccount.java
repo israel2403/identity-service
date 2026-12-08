@@ -20,6 +20,7 @@ import java.util.Set;
 import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
+import org.springframework.security.crypto.password.PasswordEncoder;
 
 @Entity
 @Table(name = "user_accounts", schema = "identity_service")
@@ -85,6 +86,10 @@ public class UserAccount {
     this.status = status;
     this.createdAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
     this.updatedAt = createdAt;
+  }
+
+  public boolean matchesPassword(String raw, PasswordEncoder encoder) {
+    return encoder.matches(raw, passwordHash);
   }
 
   public Set<Role> getRoles() {

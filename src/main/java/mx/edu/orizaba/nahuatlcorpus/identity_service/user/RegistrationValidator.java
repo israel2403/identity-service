@@ -55,7 +55,7 @@ public class RegistrationValidator {
         : null;
   }
 
-  static String normalizeEmail(String value) {
+  public static String normalizeEmail(String value) {
     String email = stripAsciiSpace(value).toLowerCase(Locale.ROOT);
     return validEmail(email) ? email : null;
   }
