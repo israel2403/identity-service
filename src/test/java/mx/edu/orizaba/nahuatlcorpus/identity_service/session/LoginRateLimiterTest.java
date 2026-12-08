@@ -48,6 +48,46 @@ class LoginRateLimiterTest {
     }
   }
 
+  @Test
+  void throttlesAnAddressSprayingManyEmailsWithoutBlockingAnotherAddress() {
+    var clock = new MutableClock();
+    var limiter = new LocalLoginRateLimiter(clock);
+    for (int i = 0; i < 50; i++) {
+      fail(limiter, "spray-" + i + "@example.invalid", ADDRESS);
+    }
+    var limited = assertThrows(JsonApiFailure.class, () -> limiter.begin(EMAIL, ADDRESS));
+    assertEquals(ErrorCode.TOO_MANY_LOGIN_ATTEMPTS, limited.code());
+    assertEquals(900L, limited.retryAfter());
+    limiter.begin(EMAIL, "192.0.2.11").close();
+
+    clock.now = clock.now.plusSeconds(900);
+    limiter.begin(EMAIL, ADDRESS).close();
+  }
+
+  @Test
+  void evictsLeastRecentlyUsedBucketWithoutLockingOutNewClients() {
+    var limiter = new LocalLoginRateLimiter(new MutableClock());
+    for (int i = 0; i < 10; i++) {
+      fail(limiter, "old@example.invalid", ADDRESS);
+      fail(limiter, EMAIL, ADDRESS);
+    }
+    for (int i = 0; i < 4094; i++) {
+      fail(limiter, "spray@example.invalid", "198.18." + i / 256 + "." + i % 256);
+    }
+
+    // A check touches the bucket, so the other key for this address is now eldest.
+    assertThrows(JsonApiFailure.class, () -> limiter.begin(EMAIL, ADDRESS));
+    limiter.begin("new@example.invalid", "192.0.2.11").close();
+    assertThrows(JsonApiFailure.class, () -> limiter.begin(EMAIL, ADDRESS));
+    limiter.begin("old@example.invalid", ADDRESS).close();
+  }
+
+  private static void fail(LocalLoginRateLimiter limiter, String email, String address) {
+    try (var attempt = limiter.begin(email, address)) {
+      attempt.failed();
+    }
+  }
+
   private static final class MutableClock extends Clock {
     private Instant now = Instant.parse("2026-12-08T12:00:00Z");
 

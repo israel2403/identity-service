@@ -41,10 +41,12 @@ For verification without local signing, configure either `identity.jwt.jwk-set-u
 or `identity.jwt.public-key-location`. Local signing and these external verification
 settings are alternatives. Login and refresh cannot issue tokens without the signing key.
 
-Ten failed logins per normalized email and client address within 15 minutes trigger
-HTTP 429 with `Retry-After`. The in-memory limiter is per replica. It uses the
-servlet client address, which defaults to the TCP peer. A reverse-proxy deployment
-must configure trusted forwarded-address handling to use the original client address.
+Within a 15-minute window, ten failed logins per normalized email and client
+address or fifty failures across all emails from one address trigger HTTP 429
+with `Retry-After`. Limits are kept in memory per replica. Tomcat resolves
+`X-Forwarded-For` from trusted peers only. Set `identity.trusted-proxies` to the
+proxy address regex for the deployment if it differs from the default K3s pod
+range (`10.42.0.0/16`) and IPv4 loopback.
 
 ## Bootstrap the first administrator
 
