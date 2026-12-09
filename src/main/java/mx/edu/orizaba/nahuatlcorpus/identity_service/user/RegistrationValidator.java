@@ -19,18 +19,15 @@ public class RegistrationValidator {
     String email = stringField(attributes, "email", errors);
     String password = stringField(attributes, "password", errors);
     if (name != null) {
-      name = stripUnicodeSpace(name);
-      if (!wellFormed(name)
-          || points(name) < 1
-          || points(name) > 100
-          || name.codePoints().anyMatch(Character::isISOControl)) {
+      name = normalizeFullname(name);
+      if (name == null) {
         errors.add(new RegistrationViolation("fullname", "INVALID_VALUE"));
       }
     }
 
     if (email != null) {
-      email = stripAsciiSpace(email).toLowerCase(Locale.ROOT);
-      if (!validEmail(email)) {
+      email = normalizeEmail(email);
+      if (email == null) {
         errors.add(new RegistrationViolation("email", "INVALID_VALUE"));
       }
     }
@@ -46,6 +43,21 @@ public class RegistrationValidator {
       throw new RegistrationValidationException(errors);
     }
     return new ValidatedRegistration(name, email, password);
+  }
+
+  static String normalizeFullname(String value) {
+    String name = stripUnicodeSpace(value);
+    return wellFormed(name)
+            && points(name) >= 1
+            && points(name) <= 100
+            && name.codePoints().noneMatch(Character::isISOControl)
+        ? name
+        : null;
+  }
+
+  public static String normalizeEmail(String value) {
+    String email = stripAsciiSpace(value).toLowerCase(Locale.ROOT);
+    return validEmail(email) ? email : null;
   }
 
   private static boolean validEmail(String email) {

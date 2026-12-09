@@ -1,18 +1,36 @@
-package mx.edu.orizaba.nahuatlcorpus.identity_service.user;
+package mx.edu.orizaba.nahuatlcorpus.identity_service.jsonapi;
 
 import com.toedter.spring.hateoas.jsonapi.JsonApiError;
 import com.toedter.spring.hateoas.jsonapi.JsonApiErrors;
+import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import mx.edu.orizaba.nahuatlcorpus.identity_service.security.CurrentUser;
+import mx.edu.orizaba.nahuatlcorpus.identity_service.user.DuplicateEmailException;
+import mx.edu.orizaba.nahuatlcorpus.identity_service.user.RegistrationHttpFailure;
+import mx.edu.orizaba.nahuatlcorpus.identity_service.user.RegistrationMediaException;
+import mx.edu.orizaba.nahuatlcorpus.identity_service.user.RegistrationValidationException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
-@RestControllerAdvice(assignableTypes = RegistrationController.class)
+@RestControllerAdvice(basePackages = {
+    "mx.edu.orizaba.nahuatlcorpus.identity_service.user",
+    "mx.edu.orizaba.nahuatlcorpus.identity_service.session",
+    "mx.edu.orizaba.nahuatlcorpus.identity_service.security"
+})
 @RequiredArgsConstructor
-public class GlobalExceptionHandler {
-  private final RegistrationJsonApi jsonApi;
+public class JsonApiExceptionHandler {
+  private static final Logger LOG = LoggerFactory.getLogger(JsonApiExceptionHandler.class);
+
+  private final JsonApi jsonApi;
 
   @ExceptionHandler(RegistrationMediaException.class)
   public ResponseEntity<String> media(RegistrationMediaException failure) {
@@ -26,8 +44,8 @@ public class GlobalExceptionHandler {
   public ResponseEntity<String> requestFailure(RegistrationHttpFailure failure) {
     var result =
         response(
-            failure.status, errors(error(failure.status, failure.code, failure.pointer, null)));
-    if (failure.status == 405) {
+            failure.status(), errors(error(failure.status(), failure.code(), failure.pointer(), null)));
+    if (failure.status() == 405) {
       return ResponseEntity.status(405)
           .headers(result.getHeaders())
           .header("Allow", "POST")
@@ -57,7 +75,61 @@ public class GlobalExceptionHandler {
         409, errors(error(409, "EMAIL_ALREADY_REGISTERED", "/data/attributes/email", null)));
   }
 
+  @ExceptionHandler(JsonApiFailure.class)
+  public ResponseEntity<String> apiFailure(JsonApiFailure failure) {
+    var result = response(failure.code().status(), failureDocument(failure));
+    if (failure.retryAfter() == null) {
+      return result;
+    }
+    return ResponseEntity.status(result.getStatusCode())
+        .headers(result.getHeaders())
+        .header(HttpHeaders.RETRY_AFTER, failure.retryAfter().toString())
+        .body(result.getBody());
+  }
+
+  @ExceptionHandler(JsonApiValidationFailure.class)
+  public ResponseEntity<String> validationFailures(JsonApiValidationFailure failure) {
+    var items = failure.failures();
+    int status = items.stream().anyMatch(item -> item.code().status() == 400) ? 400 : 422;
+    return response(status, errorDocument(items.stream().map(this::errorItem).toList()));
+  }
+
+  public String failureDocument(JsonApiFailure failure) {
+    return errorDocument(List.of(errorItem(failure)));
+  }
+
+  private String errorDocument(List<Map<String, Object>> errors) {
+    return jsonApi.document(Map.of("errors", errors, "jsonapi", Map.of("version", "1.1")));
+  }
+
+  private Map<String, Object> errorItem(JsonApiFailure failure) {
+    ErrorCode code = failure.code();
+    var error = new LinkedHashMap<String, Object>();
+    String id = UUID.randomUUID().toString();
+    error.put("id", id);
+    error.put("status", Integer.toString(code.status()));
+    error.put("code", code.name());
+    error.put("title", code.title());
+    if (code == ErrorCode.INTERNAL_ERROR) {
+      LOG.error("Identity request failed (error id {})", id);
+    } else {
+      error.put("detail", code.title() + ".");
+    }
+    if (failure.sourceValue() != null) {
+      error.put("source", Map.of(failure.sourceMember(), failure.sourceValue()));
+    }
+    return error;
+  }
+
   @ExceptionHandler({IOException.class, RuntimeException.class})
+  public ResponseEntity<String> unexpectedRequest(Exception failure, HttpServletRequest request) {
+    if ("POST".equals(request.getMethod()) && "/api/v1/users".equals(request.getRequestURI())
+        && !CurrentUser.from(request.getUserPrincipal()).admin()) {
+      return unexpected(failure);
+    }
+    return apiFailure(new JsonApiFailure(ErrorCode.INTERNAL_ERROR));
+  }
+
   public ResponseEntity<String> unexpected(Exception failure) {
     // Never log the exception or serialize its message, cause or stack trace.
     // An optional metric may use only a fixed event label.
@@ -70,7 +142,7 @@ public class GlobalExceptionHandler {
 
   private static ResponseEntity<String> response(int status, String body) {
     return ResponseEntity.status(status)
-        .header("Content-Type", RegistrationMedia.JSON_API)
+        .header("Content-Type", JsonApiMedia.JSON_API)
         .header("Cache-Control", "no-store")
         .header("Vary", "Accept")
         .body(body);
@@ -107,7 +179,7 @@ public class GlobalExceptionHandler {
     JsonApiError item =
         JsonApiError.create()
             .withStatus(Integer.toString(status))
-            .withCode(code)
+            .withCode(ErrorCode.valueOf(code).name())
             .withTitle(title)
             .withDetail(detail);
     if (pointer != null) {

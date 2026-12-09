@@ -1,0 +1,202 @@
+[
+    {
+        "code": "MALFORMED_JSON",
+        "status": 400,
+        "title": "Malformed json"
+    },
+    {
+        "code": "INVALID_DOCUMENT",
+        "status": 400,
+        "title": "Invalid document"
+    },
+    {
+        "code": "INVALID_TYPE",
+        "status": 400,
+        "title": "Invalid type"
+    },
+    {
+        "code": "UNSUPPORTED_FIELD",
+        "status": 400,
+        "title": "Unsupported field"
+    },
+    {
+        "code": "UNSUPPORTED_QUERY_PARAMETER",
+        "status": 400,
+        "title": "Unsupported query parameter"
+    },
+    {
+        "code": "DIGEST_REQUIRED",
+        "status": 400,
+        "title": "Digest required"
+    },
+    {
+        "code": "RESOURCE_TYPE_CONFLICT",
+        "status": 409,
+        "title": "Resource type conflict"
+    },
+    {
+        "code": "EMAIL_ALREADY_REGISTERED",
+        "status": 409,
+        "title": "Email already registered"
+    },
+    {
+        "code": "RESOURCE_ALREADY_EXISTS",
+        "status": 409,
+        "title": "Resource already exists"
+    },
+    {
+        "code": "VERSION_CONFLICT",
+        "status": 409,
+        "title": "Version conflict"
+    },
+    {
+        "code": "INVALID_STATE_TRANSITION",
+        "status": 409,
+        "title": "Invalid state transition"
+    },
+    {
+        "code": "UNSUPPORTED_MEDIA_TYPE",
+        "status": 415,
+        "title": "Unsupported media type"
+    },
+    {
+        "code": "NOT_ACCEPTABLE",
+        "status": 406,
+        "title": "Not acceptable"
+    },
+    {
+        "code": "METHOD_NOT_ALLOWED",
+        "status": 405,
+        "title": "Method not allowed"
+    },
+    {
+        "code": "REQUEST_TOO_LARGE",
+        "status": 413,
+        "title": "Request too large"
+    },
+    {
+        "code": "REQUIRED_FIELD",
+        "status": 422,
+        "title": "Required field"
+    },
+    {
+        "code": "INVALID_VALUE",
+        "status": 422,
+        "title": "Invalid value"
+    },
+    {
+        "code": "DUPLICATE_EXPRESSION",
+        "status": 422,
+        "title": "Expression already recorded"
+    },
+    {
+        "code": "UNKNOWN_CATEGORY",
+        "status": 422,
+        "title": "Unknown category"
+    },
+    {
+        "code": "UNKNOWN_VARIANT",
+        "status": 422,
+        "title": "Unknown variant"
+    },
+    {
+        "code": "TAKES_INCOMPLETE",
+        "status": 422,
+        "title": "Takes incomplete"
+    },
+    {
+        "code": "DUPLICATE_TAKE",
+        "status": 422,
+        "title": "Duplicate take"
+    },
+    {
+        "code": "DIGEST_MISMATCH",
+        "status": 422,
+        "title": "Digest mismatch"
+    },
+    {
+        "code": "AUDIO_FORMAT_UNSUPPORTED",
+        "status": 422,
+        "title": "Audio format unsupported"
+    },
+    {
+        "code": "AUDIO_TOO_SHORT",
+        "status": 422,
+        "title": "Audio too short"
+    },
+    {
+        "code": "AUDIO_TOO_LONG",
+        "status": 422,
+        "title": "Audio too long"
+    },
+    {
+        "code": "AUDIO_SILENT",
+        "status": 422,
+        "title": "Audio silent"
+    },
+    {
+        "code": "AUDIO_CORRUPT",
+        "status": 422,
+        "title": "Audio corrupt"
+    },
+    {
+        "code": "AUTHENTICATION_REQUIRED",
+        "status": 401,
+        "title": "Authentication required"
+    },
+    {
+        "code": "INVALID_CREDENTIALS",
+        "status": 401,
+        "title": "Invalid credentials"
+    },
+    {
+        "code": "INVALID_REFRESH_TOKEN",
+        "status": 401,
+        "title": "Invalid refresh token"
+    },
+    {
+        "code": "ACCOUNT_DISABLED",
+        "status": 403,
+        "title": "Account disabled"
+    },
+    {
+        "code": "INSUFFICIENT_ROLE",
+        "status": 403,
+        "title": "Insufficient role"
+    },
+    {
+        "code": "ROLE_ASSIGNMENT_FORBIDDEN",
+        "status": 403,
+        "title": "Role assignment forbidden"
+    },
+    {
+        "code": "CLIENT_ID_NOT_SUPPORTED",
+        "status": 403,
+        "title": "Client id not supported"
+    },
+    {
+        "code": "RESOURCE_NOT_FOUND",
+        "status": 404,
+        "title": "Resource not found"
+    },
+    {
+        "code": "TOO_MANY_REQUESTS",
+        "status": 429,
+        "title": "Too many requests"
+    },
+    {
+        "code": "TOO_MANY_LOGIN_ATTEMPTS",
+        "status": 429,
+        "title": "Too many login attempts"
+    },
+    {
+        "code": "SERVICE_UNAVAILABLE",
+        "status": 503,
+        "title": "Service unavailable"
+    },
+    {
+        "code": "INTERNAL_ERROR",
+        "status": 500,
+        "title": "Internal server error"
+    }
+]

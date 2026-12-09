@@ -69,7 +69,7 @@
     "array-attributes": {"status": 400, "accounts": 0, "code": "INVALID_DOCUMENT", "pointer": "/data/attributes"},
     "wrong-resource-type": {"status": 409, "accounts": 0, "code": "RESOURCE_TYPE_CONFLICT", "pointer": "/data/type"},
     "client-id": {"status": 403, "accounts": 0, "code": "CLIENT_ID_NOT_SUPPORTED", "pointer": "/data/id"},
-    "roles": {"status": 400, "accounts": 0, "code": "UNSUPPORTED_FIELD", "pointer": "/data/attributes"},
+    "roles": {"status": 403, "accounts": 0, "code": "ROLE_ASSIGNMENT_FORBIDDEN", "pointer": "/data/attributes/roles"},
     "hash-input": {"status": 400, "accounts": 0, "code": "UNSUPPORTED_FIELD", "pointer": "/data/attributes"},
     "relationships": {"status": 400, "accounts": 0, "code": "UNSUPPORTED_FIELD", "pointer": "/data/relationships"},
     "malformed": {"status": 400, "accounts": 0, "code": "MALFORMED_JSON"},

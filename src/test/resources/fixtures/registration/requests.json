@@ -55,7 +55,7 @@
     "accept-exact": {"group": "media-accepted", "method": "POST", "accept": "application/vnd.api+json"},
     "accept-alternative": {"group": "media-accepted", "method": "POST", "accept": "application/vnd.api+json;charset=utf-8, application/vnd.api+json"},
     "unknown-profile": {"group": "media-accepted", "method": "POST", "contentType": "application/vnd.api+json;profile=\"https://example.org/unrecognized\"", "accept": "application/vnd.api+json;profile=\"https://example.org/unrecognized\""},
-    "method": {"group": "guard", "method": "GET", "rawBody": "{", "contentType": "application/json", "accept": "application/json"},
+    "method": {"group": "guard", "method": "PUT", "rawBody": "{", "contentType": "application/json", "accept": "application/json"},
     "oversized": {"group": "guard", "method": "POST", "bodyPattern": {"unit": " ", "count": 65537}},
     "duplicate": {"group": "special", "method": "POST", "document": {"data": {"type": "users", "attributes": {"fullname": " María Ācatl ", "email": "person@example.org", "password": "  Synthetic API café 🔐 password 42!  "}}}},
     "concurrent-second": {"group": "special", "method": "POST", "document": {"data": {"type": "users", "attributes": {"fullname": " María Ācatl ", "email": " person@example.org ", "password": "  Synthetic API café 🔐 password 42!  "}}}},

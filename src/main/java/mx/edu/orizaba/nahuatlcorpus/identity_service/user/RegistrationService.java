@@ -1,6 +1,10 @@
 package mx.edu.orizaba.nahuatlcorpus.identity_service.user;
 
 import java.util.Map;
+import java.util.Set;
+import mx.edu.orizaba.nahuatlcorpus.identity_service.jsonapi.ErrorCode;
+import mx.edu.orizaba.nahuatlcorpus.identity_service.jsonapi.JsonApiFailure;
+import mx.edu.orizaba.nahuatlcorpus.identity_service.jsonapi.JsonApiValidationFailure;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -24,6 +28,28 @@ public class RegistrationService {
     } catch (DataIntegrityViolationException failure) {
       if (EmailConstraintClassifier.isDuplicate(failure)) {
         throw new DuplicateEmailException();
+      }
+      throw failure;
+    }
+  }
+
+  @Transactional
+  public UserView registerPrivileged(Map<String, ?> attributes, Set<Role> roles, UserStatus status) {
+    ValidatedRegistration input;
+    try {
+      input = validator.validate(attributes);
+    } catch (RegistrationValidationException failure) {
+      throw new JsonApiValidationFailure(failure.violations().stream()
+          .map(item -> JsonApiFailure.pointer(
+              ErrorCode.valueOf(item.code()),
+              item.code().equals("REQUIRED_FIELD") ? "/data/attributes" : "/data/attributes/" + item.field()))
+          .toList());
+    }
+    try {
+      return writer.create(input.fullName(), input.email(), encoder.encode(input.pasword()), roles, status);
+    } catch (DataIntegrityViolationException failure) {
+      if (EmailConstraintClassifier.isDuplicate(failure)) {
+        throw JsonApiFailure.pointer(ErrorCode.EMAIL_ALREADY_REGISTERED, "/data/attributes/email");
       }
       throw failure;
     }
