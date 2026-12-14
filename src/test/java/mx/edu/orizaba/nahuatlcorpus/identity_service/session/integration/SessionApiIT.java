@@ -26,6 +26,7 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Locale;
+import java.util.Map;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -81,50 +82,77 @@ class SessionApiIT {
   }
 
   @Test
-  void loginAndSecurityRejectionAreCorrelatedWithoutLoggingCredentials(CapturedOutput output)
+  void successfulAndFailedLoginLogsExcludeCredentials(CapturedOutput output) throws Exception {
+    String successId = "abc12345-" + UUID.randomUUID();
+    String failureId = "abc12345-" + UUID.randomUUID();
+    String authenticatedId = "abc12345-" + UUID.randomUUID();
+    String wrongPassword = "Synthetic incorrect password";
+    int stdoutStart = output.getOut().length();
+    int stderrStart = output.getErr().length();
+
+    String accessToken;
+    String refreshToken;
+    try (var client = HttpClient.newHttpClient()) {
+      var response = loginWithRequestId(client, PASSWORD, successId);
+      assertEquals(201, response.statusCode());
+      assertEquals(successId, response.headers().firstValue("X-Request-Id").orElseThrow());
+
+      var rejected = loginWithRequestId(client, wrongPassword, failureId);
+      assertError(rejected, ErrorCode.INVALID_CREDENTIALS);
+      assertEquals(failureId, rejected.headers().firstValue("X-Request-Id").orElseThrow());
+      accessToken = access(response);
+      refreshToken = refreshValue(response);
+      var authenticatedRequest = HttpRequest.newBuilder(URI.create("http://localhost:" + port + ME))
+          .timeout(Duration.ofSeconds(10))
+          .header("Accept", JsonApiMedia.JSON_API)
+          .header("Authorization", "Bearer " + accessToken)
+          .header("X-Request-Id", authenticatedId)
+          .GET()
+          .build();
+      var authenticated = client.send(authenticatedRequest, HttpResponse.BodyHandlers.discarding());
+      assertEquals(200, authenticated.statusCode());
+      assertEquals(authenticatedId, authenticated.headers().firstValue("X-Request-Id").orElseThrow());
+    }
+
+    var expected = Map.of(successId, 201, failureId, 401, authenticatedId, 200);
+    var mapper = JsonMapper.builder().build();
+    long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
+    for (var request : expected.entrySet()) {
+      String id = request.getKey();
+      String message = "HTTP request completed with status " + request.getValue();
+      boolean found;
+      do {
+        found = output.getOut().substring(stdoutStart).lines()
+            .filter(line -> line.startsWith("{") && line.contains(id) && line.contains(message))
+            .map(mapper::readTree)
+            .anyMatch(event -> id.equals(event.path("request").path("id").stringValue())
+                && message.equals(event.path("message").stringValue())
+                && "identity-service".equals(event.path("service").path("name").stringValue()));
+        if (!found) {
+          Thread.sleep(10);
+        }
+      } while (!found && System.nanoTime() < deadline);
+      assertTrue(found, "Expected a correlated JSON completion record for " + request.getValue());
+    }
+
+    String logs = (output.getOut().substring(stdoutStart) + output.getErr().substring(stderrStart))
+        .toLowerCase(Locale.ROOT);
+    for (String value : List.of(PASSWORD, wrongPassword, accessToken, refreshToken,
+        "Bearer " + accessToken, "Authorization", userEmail, "Fixture contributor")) {
+      assertFalse(logs.contains(value.toLowerCase(Locale.ROOT)), "Captured login logs exposed fixture data");
+    }
+  }
+
+  private HttpResponse<String> loginWithRequestId(HttpClient client, String password, String requestId)
       throws Exception {
-    String requestId = "abc12345-" + UUID.randomUUID();
-    int start = output.getOut().length();
-    String login = login(userEmail, PASSWORD);
     var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + SESSIONS))
         .timeout(Duration.ofSeconds(10))
         .header("Accept", JsonApiMedia.JSON_API)
         .header("Content-Type", JsonApiMedia.JSON_API)
         .header("X-Request-Id", requestId)
-        .POST(HttpRequest.BodyPublishers.ofString(login))
+        .POST(HttpRequest.BodyPublishers.ofString(login(userEmail, password)))
         .build();
-    HttpResponse<String> response;
-    try (var client = HttpClient.newHttpClient()) {
-      response = client.send(request, HttpResponse.BodyHandlers.ofString());
-    }
-    assertEquals(201, response.statusCode());
-    assertEquals(requestId, response.headers().firstValue("X-Request-Id").orElseThrow());
-    String access = access(response);
-    assertEquals(200, send("GET", ME, access, null).statusCode());
-    var rejected = send("GET", ME, null, null);
-    assertError(rejected, ErrorCode.AUTHENTICATION_REQUIRED);
-    String generated = rejected.headers().firstValue("X-Request-Id").orElseThrow();
-    assertEquals(generated, UUID.fromString(generated).toString());
-
-    long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
-    while ((!output.getOut().contains(requestId) || !output.getOut().contains(generated))
-        && System.nanoTime() < deadline) {
-      Thread.sleep(10);
-    }
-    String logs = output.getOut().substring(start);
-    var mapper = JsonMapper.builder().build();
-    assertTrue(logs.lines().filter(line -> line.startsWith("{") && line.contains(requestId))
-        .map(mapper::readTree)
-        .anyMatch(event -> requestId.equals(event.path("request").path("id").stringValue())
-            && "identity-service".equals(event.path("service").path("name").stringValue())));
-    assertTrue(logs.lines().filter(line -> line.startsWith("{") && line.contains(generated))
-        .map(mapper::readTree)
-        .anyMatch(event -> generated.equals(event.path("request").path("id").stringValue())));
-    String lowerLogs = logs.toLowerCase(Locale.ROOT);
-    for (String value : List.of(PASSWORD, access, refreshValue(response), "Authorization", userEmail,
-        "Fixture contributor")) {
-      assertFalse(lowerLogs.contains(value.toLowerCase(Locale.ROOT)));
-    }
+    return client.send(request, HttpResponse.BodyHandlers.ofString());
   }
 
   @Test
