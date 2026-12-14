@@ -19,8 +19,13 @@ import com.nimbusds.jose.crypto.ECDSAVerifier;
 import com.nimbusds.jose.jwk.ECKey;
 import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jwt.SignedJWT;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.Locale;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -35,8 +40,11 @@ import mx.edu.orizaba.nahuatlcorpus.identity_service.user.UserStatus;
 import mx.edu.orizaba.nahuatlcorpus.identity_service.user.integration.RegistrationApiTestConfiguration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -44,10 +52,12 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import tools.jackson.databind.json.JsonMapper;
 
 @ActiveProfiles("test")
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @Import(RegistrationApiTestConfiguration.class)
+@ExtendWith(OutputCaptureExtension.class)
 class SessionApiIT {
   @Autowired UserAccountWriter writer;
   @Autowired UserAccountRepository accounts;
@@ -68,6 +78,53 @@ class SessionApiIT {
     accounts.deleteAllInBatch();
     userEmail = SessionApi.accountEmail();
     userId = writer.create("Fixture contributor", userEmail, passwords.encode(PASSWORD)).id();
+  }
+
+  @Test
+  void loginAndSecurityRejectionAreCorrelatedWithoutLoggingCredentials(CapturedOutput output)
+      throws Exception {
+    String requestId = "abc12345-" + UUID.randomUUID();
+    int start = output.getOut().length();
+    String login = login(userEmail, PASSWORD);
+    var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + SESSIONS))
+        .timeout(Duration.ofSeconds(10))
+        .header("Accept", JsonApiMedia.JSON_API)
+        .header("Content-Type", JsonApiMedia.JSON_API)
+        .header("X-Request-Id", requestId)
+        .POST(HttpRequest.BodyPublishers.ofString(login))
+        .build();
+    HttpResponse<String> response;
+    try (var client = HttpClient.newHttpClient()) {
+      response = client.send(request, HttpResponse.BodyHandlers.ofString());
+    }
+    assertEquals(201, response.statusCode());
+    assertEquals(requestId, response.headers().firstValue("X-Request-Id").orElseThrow());
+    String access = access(response);
+    assertEquals(200, send("GET", ME, access, null).statusCode());
+    var rejected = send("GET", ME, null, null);
+    assertError(rejected, ErrorCode.AUTHENTICATION_REQUIRED);
+    String generated = rejected.headers().firstValue("X-Request-Id").orElseThrow();
+    assertEquals(generated, UUID.fromString(generated).toString());
+
+    long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
+    while ((!output.getOut().contains(requestId) || !output.getOut().contains(generated))
+        && System.nanoTime() < deadline) {
+      Thread.sleep(10);
+    }
+    String logs = output.getOut().substring(start);
+    var mapper = JsonMapper.builder().build();
+    assertTrue(logs.lines().filter(line -> line.startsWith("{") && line.contains(requestId))
+        .map(mapper::readTree)
+        .anyMatch(event -> requestId.equals(event.path("request").path("id").stringValue())
+            && "identity-service".equals(event.path("service").path("name").stringValue())));
+    assertTrue(logs.lines().filter(line -> line.startsWith("{") && line.contains(generated))
+        .map(mapper::readTree)
+        .anyMatch(event -> generated.equals(event.path("request").path("id").stringValue())));
+    String lowerLogs = logs.toLowerCase(Locale.ROOT);
+    for (String value : List.of(PASSWORD, access, refreshValue(response), "Authorization", userEmail,
+        "Fixture contributor")) {
+      assertFalse(lowerLogs.contains(value.toLowerCase(Locale.ROOT)));
+    }
   }
 
   @Test

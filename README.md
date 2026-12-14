@@ -66,3 +66,16 @@ creating the initial administrator.
 ```
 
 The full suite requires Docker for PostgreSQL Testcontainers.
+
+## Structured logs
+
+Console logs use ECS JSON. Set `LOG_ENVIRONMENT` to the deployment environment
+and use `LOG_FORMAT=` (an empty value) for plain text locally. Requests echo a
+validated or generated `X-Request-Id`. Search for the same value in the
+`request.id` log field. Request-completion messages include only the response
+status; API error identifiers and documents retain their existing format.
+
+When phase 3 event producers and consumers are wired for correlation, the
+producer will carry the originating ID in the Kafka record header
+`request-id`. The consumer will validate it, set `request.id` while processing
+and clear it afterward. This phase changes HTTP correlation only.

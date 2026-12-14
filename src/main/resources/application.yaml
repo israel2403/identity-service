@@ -19,3 +19,18 @@ server:
     remoteip:
       remote-ip-header: X-Forwarded-For
       internal-proxies: ${identity.trusted-proxies}
+
+logging:
+  exception-conversion-word: "%nopex"
+  structured:
+    format:
+      console: ${LOG_FORMAT:ecs}
+    ecs:
+      service:
+        name: ${spring.application.name}
+        environment: ${LOG_ENVIRONMENT:local}
+    json:
+      exclude: error.stack_trace,error.message
+  level:
+    org.hibernate.orm.jdbc.error: "OFF"
+    org.hibernate.engine.jdbc.spi.SqlExceptionHelper: "OFF"
