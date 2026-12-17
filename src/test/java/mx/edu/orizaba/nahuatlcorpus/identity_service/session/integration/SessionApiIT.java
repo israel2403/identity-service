@@ -19,8 +19,14 @@ import com.nimbusds.jose.crypto.ECDSAVerifier;
 import com.nimbusds.jose.jwk.ECKey;
 import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jwt.SignedJWT;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.Locale;
+import java.util.Map;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -35,8 +41,11 @@ import mx.edu.orizaba.nahuatlcorpus.identity_service.user.UserStatus;
 import mx.edu.orizaba.nahuatlcorpus.identity_service.user.integration.RegistrationApiTestConfiguration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -44,10 +53,12 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import tools.jackson.databind.json.JsonMapper;
 
 @ActiveProfiles("test")
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @Import(RegistrationApiTestConfiguration.class)
+@ExtendWith(OutputCaptureExtension.class)
 class SessionApiIT {
   @Autowired UserAccountWriter writer;
   @Autowired UserAccountRepository accounts;
@@ -68,6 +79,80 @@ class SessionApiIT {
     accounts.deleteAllInBatch();
     userEmail = SessionApi.accountEmail();
     userId = writer.create("Fixture contributor", userEmail, passwords.encode(PASSWORD)).id();
+  }
+
+  @Test
+  void successfulAndFailedLoginLogsExcludeCredentials(CapturedOutput output) throws Exception {
+    String successId = "abc12345-" + UUID.randomUUID();
+    String failureId = "abc12345-" + UUID.randomUUID();
+    String authenticatedId = "abc12345-" + UUID.randomUUID();
+    String wrongPassword = "Synthetic incorrect password";
+    int stdoutStart = output.getOut().length();
+    int stderrStart = output.getErr().length();
+
+    String accessToken;
+    String refreshToken;
+    try (var client = HttpClient.newHttpClient()) {
+      var response = loginWithRequestId(client, PASSWORD, successId);
+      assertEquals(201, response.statusCode());
+      assertEquals(successId, response.headers().firstValue("X-Request-Id").orElseThrow());
+
+      var rejected = loginWithRequestId(client, wrongPassword, failureId);
+      assertError(rejected, ErrorCode.INVALID_CREDENTIALS);
+      assertEquals(failureId, rejected.headers().firstValue("X-Request-Id").orElseThrow());
+      accessToken = access(response);
+      refreshToken = refreshValue(response);
+      var authenticatedRequest = HttpRequest.newBuilder(URI.create("http://localhost:" + port + ME))
+          .timeout(Duration.ofSeconds(10))
+          .header("Accept", JsonApiMedia.JSON_API)
+          .header("Authorization", "Bearer " + accessToken)
+          .header("X-Request-Id", authenticatedId)
+          .GET()
+          .build();
+      var authenticated = client.send(authenticatedRequest, HttpResponse.BodyHandlers.discarding());
+      assertEquals(200, authenticated.statusCode());
+      assertEquals(authenticatedId, authenticated.headers().firstValue("X-Request-Id").orElseThrow());
+    }
+
+    var expected = Map.of(successId, 201, failureId, 401, authenticatedId, 200);
+    var mapper = JsonMapper.builder().build();
+    long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
+    for (var request : expected.entrySet()) {
+      String id = request.getKey();
+      String message = "HTTP request completed with status " + request.getValue();
+      boolean found;
+      do {
+        found = output.getOut().substring(stdoutStart).lines()
+            .filter(line -> line.startsWith("{") && line.contains(id) && line.contains(message))
+            .map(mapper::readTree)
+            .anyMatch(event -> id.equals(event.path("request").path("id").stringValue())
+                && message.equals(event.path("message").stringValue())
+                && "identity-service".equals(event.path("service").path("name").stringValue()));
+        if (!found) {
+          Thread.sleep(10);
+        }
+      } while (!found && System.nanoTime() < deadline);
+      assertTrue(found, "Expected a correlated JSON completion record for " + request.getValue());
+    }
+
+    String logs = (output.getOut().substring(stdoutStart) + output.getErr().substring(stderrStart))
+        .toLowerCase(Locale.ROOT);
+    for (String value : List.of(PASSWORD, wrongPassword, accessToken, refreshToken,
+        "Bearer " + accessToken, "Authorization", userEmail, "Fixture contributor")) {
+      assertFalse(logs.contains(value.toLowerCase(Locale.ROOT)), "Captured login logs exposed fixture data");
+    }
+  }
+
+  private HttpResponse<String> loginWithRequestId(HttpClient client, String password, String requestId)
+      throws Exception {
+    var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + SESSIONS))
+        .timeout(Duration.ofSeconds(10))
+        .header("Accept", JsonApiMedia.JSON_API)
+        .header("Content-Type", JsonApiMedia.JSON_API)
+        .header("X-Request-Id", requestId)
+        .POST(HttpRequest.BodyPublishers.ofString(login(userEmail, password)))
+        .build();
+    return client.send(request, HttpResponse.BodyHandlers.ofString());
   }
 
   @Test
