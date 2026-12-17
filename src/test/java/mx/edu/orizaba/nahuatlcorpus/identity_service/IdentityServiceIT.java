@@ -14,9 +14,12 @@ import org.springframework.boot.testcontainers.service.connection.ServiceConnect
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.testcontainers.junit.jupiter.Container;
+import org.springframework.boot.micrometer.metrics.test.autoconfigure.AutoConfigureMetrics;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
+// Spring Boot tests turn metrics export off unless a test asks for it.
+@AutoConfigureMetrics
 @Testcontainers
 @ActiveProfiles("test")
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
@@ -55,12 +58,34 @@ class IdentityServiceIT {
     assertThat(get("/private").statusCode()).isEqualTo(401);
   }
 
+  @Test
+  void exposesPrometheusWithoutOpeningOtherActuatorEndpoints() throws Exception {
+    String prefix = "/actuator/";
+    String requestSpecificPath = prefix + "private-fixture-segment";
+    assertThat(get(prefix + "health").statusCode()).isEqualTo(200);
+    assertThat(get(requestSpecificPath).statusCode()).isEqualTo(401);
+    assertThat(get(prefix + "env").statusCode()).isEqualTo(401);
+    assertThat(request("POST", prefix + "prometheus", "*/*").statusCode()).isEqualTo(401);
+
+    HttpResponse<String> scrape = request("GET", prefix + "prometheus", "text/plain");
+    assertThat(scrape.statusCode()).isEqualTo(200);
+    assertThat(scrape.headers().firstValue("Content-Type")).hasValueSatisfying(
+        type -> assertThat(type).startsWith("text/plain"));
+    assertThat(scrape.body())
+        .contains("jvm_", "http_server_requests")
+        .doesNotContain("private-fixture-segment");
+  }
+
   private HttpResponse<String> get(String path) throws Exception {
+    return request("GET", path, "application/json");
+  }
+
+  private HttpResponse<String> request(String method, String path, String accept) throws Exception {
     return HttpClient.newHttpClient()
         .send(
             HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
-                .header("Accept", "application/json")
-                .GET()
+                .header("Accept", accept)
+                .method(method, HttpRequest.BodyPublishers.noBody())
                 .build(),
             HttpResponse.BodyHandlers.ofString());
   }

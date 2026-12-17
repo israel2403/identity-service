@@ -46,7 +46,7 @@ class SecurityConfiguration {
 
     return http.authorizeHttpRequests(rules -> rules
             .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
-            .requestMatchers(HttpMethod.GET, "/oauth2/jwks").permitAll()
+            .requestMatchers(HttpMethod.GET, "/actuator/prometheus", "/oauth2/jwks").permitAll()
             .requestMatchers(HttpMethod.POST, "/api/v1/sessions", "/api/v1/sessions/refresh").permitAll()
             .requestMatchers(HttpMethod.DELETE, "/api/v1/sessions/current").authenticated()
             .requestMatchers(HttpMethod.GET, USERS).hasRole("ADMIN")
