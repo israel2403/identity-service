@@ -7,6 +7,9 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import mx.edu.orizaba.nahuatlcorpus.identity_service.user.events.UserEventType;
+import mx.edu.orizaba.nahuatlcorpus.identity_service.user.events.UserEvents;
+import mx.edu.orizaba.nahuatlcorpus.identity_service.user.events.UserSnapshot;
 import mx.edu.orizaba.nahuatlcorpus.identity_service.jsonapi.ErrorCode;
 import mx.edu.orizaba.nahuatlcorpus.identity_service.jsonapi.JsonApiFailure;
 import mx.edu.orizaba.nahuatlcorpus.identity_service.jsonapi.JsonApiValidationFailure;
@@ -28,6 +31,7 @@ public class UserService {
   private final UserAccountRepository accounts;
   private final RefreshTokenStore refreshTokens;
   private final Clock clock;
+  private final UserEvents events;
 
   @Transactional(readOnly = true)
   public boolean acceptsToken(UUID id, long version, Set<Role> roles) {
@@ -103,6 +107,7 @@ public class UserService {
     if (!violations.isEmpty()) {
       throw new JsonApiValidationFailure(violations);
     }
+    var before = UserSnapshot.from(user);
     int previousRolesVersion = user.getRolesVersion();
     user.update(fullname, variant, roles, status);
     try {
@@ -112,6 +117,10 @@ public class UserService {
     }
     if (user.getRolesVersion() != previousRolesVersion) {
       refreshTokens.revokeUser(id, clock.instant());
+    }
+    var snapshot = UserSnapshot.from(user);
+    if (!snapshot.equals(before)) {
+      events.append(UserEventType.UPDATED, snapshot);
     }
     return UserView.from(user);
   }
