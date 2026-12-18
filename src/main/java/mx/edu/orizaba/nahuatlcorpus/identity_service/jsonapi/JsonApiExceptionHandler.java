@@ -3,7 +3,6 @@ package mx.edu.orizaba.nahuatlcorpus.identity_service.jsonapi;
 import com.toedter.spring.hateoas.jsonapi.JsonApiError;
 import com.toedter.spring.hateoas.jsonapi.JsonApiErrors;
 import jakarta.servlet.http.HttpServletRequest;
-import java.io.IOException;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -18,14 +17,15 @@ import mx.edu.orizaba.nahuatlcorpus.identity_service.user.RegistrationMediaExcep
 import mx.edu.orizaba.nahuatlcorpus.identity_service.user.RegistrationValidationException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.HttpMediaTypeNotAcceptableException;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.servlet.NoHandlerFoundException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
-@RestControllerAdvice(basePackages = {
-    "mx.edu.orizaba.nahuatlcorpus.identity_service.user",
-    "mx.edu.orizaba.nahuatlcorpus.identity_service.session",
-    "mx.edu.orizaba.nahuatlcorpus.identity_service.security"
-})
+@RestControllerAdvice
 @RequiredArgsConstructor
 public class JsonApiExceptionHandler {
   private static final Logger LOG = LoggerFactory.getLogger(JsonApiExceptionHandler.class);
@@ -121,7 +121,31 @@ public class JsonApiExceptionHandler {
     return error;
   }
 
-  @ExceptionHandler({IOException.class, RuntimeException.class})
+  @ExceptionHandler({NoHandlerFoundException.class, NoResourceFoundException.class})
+  public ResponseEntity<String> notFound() {
+    return apiFailure(new JsonApiFailure(ErrorCode.RESOURCE_NOT_FOUND));
+  }
+
+  @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+  public ResponseEntity<String> unsupportedMethod(HttpRequestMethodNotSupportedException failure) {
+    var result = apiFailure(new JsonApiFailure(ErrorCode.METHOD_NOT_ALLOWED));
+    return ResponseEntity.status(result.getStatusCode())
+        .headers(result.getHeaders())
+        .header(HttpHeaders.ALLOW, failure.getHeaders().getFirst(HttpHeaders.ALLOW))
+        .body(result.getBody());
+  }
+
+  @ExceptionHandler(HttpMediaTypeNotAcceptableException.class)
+  public ResponseEntity<String> notAcceptable() {
+    return apiFailure(new JsonApiFailure(ErrorCode.NOT_ACCEPTABLE));
+  }
+
+  @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
+  public ResponseEntity<String> unsupportedMediaType() {
+    return apiFailure(new JsonApiFailure(ErrorCode.UNSUPPORTED_MEDIA_TYPE));
+  }
+
+  @ExceptionHandler(Exception.class)
   public ResponseEntity<String> unexpectedRequest(Exception failure, HttpServletRequest request) {
     if ("POST".equals(request.getMethod()) && "/api/v1/users".equals(request.getRequestURI())
         && !CurrentUser.from(request.getUserPrincipal()).admin()) {
