@@ -1,5 +1,6 @@
 package mx.edu.orizaba.nahuatlcorpus.identity_service.security;
 
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -13,6 +14,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configuration.WebSecurityCustomizer;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.GrantedAuthority;
@@ -24,7 +26,7 @@ import org.springframework.security.web.access.AccessDeniedHandler;
 
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
-class SecurityConfiguration {
+public class SecurityConfiguration {
   private static final String USERS = "/api/v1/users";
 
   @Bean
@@ -45,6 +47,7 @@ class SecurityConfiguration {
         .toList());
 
     return http.authorizeHttpRequests(rules -> rules
+            .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
             .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
             .requestMatchers(HttpMethod.GET, "/actuator/prometheus", "/oauth2/jwks").permitAll()
             .requestMatchers(HttpMethod.POST, "/api/v1/sessions", "/api/v1/sessions/refresh").permitAll()
@@ -55,6 +58,9 @@ class SecurityConfiguration {
             .requestMatchers(USERS).permitAll()
             .requestMatchers(HttpMethod.GET, USERS + "/*").authenticated()
             .requestMatchers(HttpMethod.PATCH, USERS + "/*").authenticated()
+            .requestMatchers(HttpMethod.HEAD, USERS + "/*").denyAll()
+            // Let MVC report missing API routes and unsupported methods after the protected mappings.
+            .requestMatchers("/api/v1/**").permitAll()
             .anyRequest().denyAll())
         .csrf(AbstractHttpConfigurer::disable)
         .requestCache(AbstractHttpConfigurer::disable)
@@ -65,6 +71,12 @@ class SecurityConfiguration {
             .accessDeniedHandler(forbidden)
             .jwt(jwt -> jwt.jwtAuthenticationConverter(converter)))
         .build();
+  }
+
+  @Bean
+  WebSecurityCustomizer rejectedRequests(JsonApiExceptionHandler jsonApi) {
+    return web -> web.requestRejectedHandler((request, response, failure) ->
+        writeError(response, jsonApi, new JsonApiFailure(ErrorCode.INVALID_DOCUMENT)));
   }
 
   private static void writeError(
