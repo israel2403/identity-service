@@ -50,6 +50,37 @@ public class TokenIssuer {
     }
   }
 
+  /** Audience only recording-service's upload endpoint accepts; every other service rejects it. */
+  public static final String UPLOAD_AUDIENCE = "nahuatl-corpus-uploads";
+
+  /**
+   * A token that only lets a freed phone send recordings it made before [recordedBefore]. No roles,
+   * and an audience of its own, so no other API accepts it.
+   */
+  public AccessToken issueUpload(UUID user, UUID deviceUid, Instant recordedBefore) {
+    if (!keys.available()) {
+      throw new JsonApiFailure(ErrorCode.SERVICE_UNAVAILABLE);
+    }
+    Instant issued = clock.instant().truncatedTo(ChronoUnit.SECONDS);
+    Instant expires = issued.plus(ACCESS_TTL);
+    var claims = new JWTClaimsSet.Builder()
+        .issuer(JwtConfiguration.ISSUER)
+        .audience(UPLOAD_AUDIENCE)
+        .subject(user.toString())
+        .issueTime(Date.from(issued))
+        .expirationTime(Date.from(expires))
+        .jwtID(UUID.randomUUID().toString())
+        .claim("device", deviceUid.toString())
+        .claim("recorded_before", recordedBefore.getEpochSecond())
+        .build();
+    try {
+      return new AccessToken(keys.sign(new JWSHeader.Builder(JWSAlgorithm.ES384)
+          .type(JOSEObjectType.JWT), claims), expires);
+    } catch (JOSEException failure) {
+      throw new JsonApiFailure(ErrorCode.SERVICE_UNAVAILABLE);
+    }
+  }
+
   public record AccessToken(String value, Instant expiresAt) {
     @Override
     public String toString() {

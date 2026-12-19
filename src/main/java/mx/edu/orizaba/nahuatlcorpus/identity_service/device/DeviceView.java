@@ -10,7 +10,7 @@ import java.util.UUID;
  * [signedIn]: it holds a live session. [releasedAt]/[releaseReason]: its latest release, if any.
  */
 public record DeviceView(UUID id, UUID user, String name, Instant createdAt, Instant lastSeenAt, int pendingUploads,
-    boolean signedIn, Instant releasedAt, String releaseReason) {
+    boolean signedIn, Instant releasedAt, String releaseReason, Instant uploadsUntil) {
   public static final String TYPE = "devices";
 
   /** ACTIVE holds the account; RELEASED was freed; INACTIVE stopped on its own (30 days without contact). */
@@ -30,6 +30,7 @@ public record DeviceView(UUID id, UUID user, String name, Instant createdAt, Ins
     attributes.put("pendingUploads", pendingUploads);
     attributes.put("releasedAt", releasedAt == null ? null : releasedAt.toString());
     attributes.put("releaseReason", releaseReason);
+    attributes.put("uploadsUntil", uploadsUntil == null ? null : uploadsUntil.toString());
     return Map.of("type", TYPE, "id", id.toString(), "attributes", attributes,
         "relationships", Map.of("user", Map.of("data", Map.of("type", "users", "id", user.toString()))));
   }

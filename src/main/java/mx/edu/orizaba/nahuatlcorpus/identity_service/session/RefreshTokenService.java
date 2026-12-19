@@ -88,6 +88,7 @@ public class RefreshTokenService {
       devices.release(holder.id(), DeviceStore.ReleaseReason.RELEASE_CODE, userId, null, now);
       release.pendingUploads().ifPresent(count -> devices.pending(holder.id(), count));
     }
+    devices.replaceSilent(userId, device.deviceUid(), now);
     return devices.register(device.deviceUid(), userId, device.publicKey(), device.name(), now);
   }
 

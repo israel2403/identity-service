@@ -46,6 +46,12 @@ public class DeviceAdminService {
    */
   @Transactional
   public DeviceView release(CurrentUser actor, UUID device, String note) {
+    return release(actor, device, note, true);
+  }
+
+  /** [keepUploads] false for a stolen phone: what it holds can no longer be sent. */
+  @Transactional
+  public DeviceView release(CurrentUser actor, UUID device, String note, boolean keepUploads) {
     if (!actor.admin()) {
       throw new JsonApiFailure(ErrorCode.INSUFFICIENT_ROLE);
     }
@@ -55,7 +61,7 @@ public class DeviceAdminService {
     Instant now = now();
     var before = devices.view(device, now).orElseThrow(() -> new JsonApiFailure(ErrorCode.RESOURCE_NOT_FOUND));
     tokens.revokeDevice(device, now);
-    var release = devices.release(device, DeviceStore.ReleaseReason.ADMIN, actor.id(), note, now)
+    var release = devices.release(device, DeviceStore.ReleaseReason.ADMIN, actor.id(), note, keepUploads, now)
         .orElseThrow(() -> new JsonApiFailure(ErrorCode.INVALID_STATE_TRANSITION));
     outbox.appendNotification(owner, notification(owner, release, before.name()), now);
     return devices.view(device, now).orElseThrow();

@@ -58,13 +58,20 @@ public class DeviceController {
     if (!target.equals(parse(resource.path("id").stringValue()))) {
       throw JsonApiFailure.pointer(ErrorCode.RESOURCE_TYPE_CONFLICT, "/data/id");
     }
-    if (!Set.of("status", "releaseNote").containsAll(attributes.propertyNames())) {
+    if (!Set.of("status", "releaseNote", "keepUploads").containsAll(attributes.propertyNames())) {
       throw JsonApiFailure.pointer(ErrorCode.UNSUPPORTED_FIELD, "/data/attributes");
     }
     if (!"RELEASED".equals(text(attributes, "status"))) {
       throw JsonApiFailure.pointer(ErrorCode.INVALID_VALUE, "/data/attributes/status");
     }
-    return document(devices.release(actor, target, note(text(attributes, "releaseNote"))).resource());
+    boolean keepUploads = true;
+    if (attributes.has("keepUploads")) {
+      if (!attributes.get("keepUploads").isBoolean()) {
+        throw JsonApiFailure.pointer(ErrorCode.INVALID_TYPE, "/data/attributes/keepUploads");
+      }
+      keepUploads = attributes.get("keepUploads").booleanValue();
+    }
+    return document(devices.release(actor, target, note(text(attributes, "releaseNote")), keepUploads).resource());
   }
 
   /** Why the phone was freed, kept for the audit: printable text and line breaks, 3 to 500 characters. */

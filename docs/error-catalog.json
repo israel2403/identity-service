@@ -170,6 +170,11 @@
         "title": "Insufficient role"
     },
     {
+        "code": "UPLOAD_PERIOD_ENDED",
+        "status": 403,
+        "title": "Upload period ended"
+    },
+    {
         "code": "ROLE_ASSIGNMENT_FORBIDDEN",
         "status": 403,
         "title": "Role assignment forbidden"
