@@ -1,9 +1,12 @@
 package mx.edu.orizaba.nahuatlcorpus.identity_service.device;
 
 import java.security.SecureRandom;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -76,11 +79,56 @@ public class DeviceStore {
         """, timestamp(now), pendingUploads, id);
   }
 
-  public void release(UUID id, ReleaseReason reason, Instant now) {
-    jdbc.update("""
+  /**
+   * Frees the phone and records who did it ([actor]) and, for an ADMIN release, why ([note]).
+   * Returns the history row's id, or empty when the phone was already free.
+   */
+  public Optional<UUID> release(UUID id, ReleaseReason reason, UUID actor, String note, Instant now) {
+    int changed = jdbc.update("""
         UPDATE identity_service.devices SET released_at = ?, release_reason = ?, release_secret = NULL
         WHERE id = ? AND released_at IS NULL
         """, timestamp(now), reason.name(), id);
+    if (changed == 0) {
+      return Optional.empty();
+    }
+    UUID release = UUID.randomUUID();
+    jdbc.update("""
+        INSERT INTO identity_service.device_releases (id, device_id, user_id, kind, released_by, note, created_at)
+        SELECT ?, id, user_id, ?, ?, ?, ? FROM identity_service.devices WHERE id = ?
+        """, release, reason.name(), actor, note, timestamp(now), id);
+    return Optional.of(release);
+  }
+
+  public Optional<UUID> owner(UUID id) {
+    return jdbc.query("SELECT user_id FROM identity_service.devices WHERE id = ?",
+        (row, index) -> row.getObject("user_id", UUID.class), id).stream().findFirst();
+  }
+
+  public Optional<DeviceView> view(UUID id, Instant now) {
+    return jdbc.query(VIEW + " WHERE d.id = ?", (row, index) -> view(row), timestamp(now), id)
+        .stream().findFirst();
+  }
+
+  /** The account's phones, most recently seen first. */
+  public List<DeviceView> list(UUID user, Instant now) {
+    return jdbc.query(VIEW + " WHERE d.user_id = ? ORDER BY d.last_seen_at DESC, d.id",
+        (row, index) -> view(row), timestamp(now), user);
+  }
+
+  private static final String VIEW = """
+      SELECT d.id, d.user_id, d.name, d.created_at, d.last_seen_at, d.pending_uploads, d.released_at,
+             d.release_reason,
+             EXISTS (SELECT 1 FROM identity_service.refresh_tokens t
+                     WHERE t.device_id = d.id AND t.revoked_at IS NULL AND t.expires_at > ?) AS signed_in
+      FROM identity_service.devices d""";
+
+  private static DeviceView view(ResultSet row) throws SQLException {
+    var released = row.getObject("released_at", OffsetDateTime.class);
+    return new DeviceView(row.getObject("id", UUID.class), row.getObject("user_id", UUID.class),
+        row.getString("name"), row.getObject("created_at", OffsetDateTime.class).toInstant(),
+        row.getObject("last_seen_at", OffsetDateTime.class).toInstant(), row.getInt("pending_uploads"),
+        row.getBoolean("signed_in"), released == null ? null : released.toInstant(),
+        row.getString("release_reason"));
   }
 
   /** The count a release code carried: what the freed phone still held when it made the code. */

@@ -57,6 +57,11 @@ final class SessionApi {
     return JSON.writeValueAsString(Map.of("data", Map.of("type", type, "attributes", attributes)));
   }
 
+  /** Any JSON:API document, for resources other than sessions. */
+  static String json(Map<String, ?> document) {
+    return JSON.writeValueAsString(document);
+  }
+
   static HttpResponse<String> send(int port, String method, String path, String access, String body)
       throws Exception {
     return send(port, method, path, access, body, JsonApiMedia.JSON_API, JsonApiMedia.JSON_API);

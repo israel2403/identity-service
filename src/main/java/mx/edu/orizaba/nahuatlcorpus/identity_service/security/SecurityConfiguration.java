@@ -56,6 +56,9 @@ public class SecurityConfiguration {
             .requestMatchers(HttpMethod.HEAD, USERS).hasRole("ADMIN")
             // Unsupported collection methods reach the existing JSON:API method guard.
             .requestMatchers(USERS).permitAll()
+            .requestMatchers(HttpMethod.GET, USERS + "/*/devices").authenticated()
+            .requestMatchers(HttpMethod.PATCH, "/api/v1/devices/*").hasRole("ADMIN")
+            .requestMatchers("/api/v1/devices/*", USERS + "/*/devices").permitAll()
             .requestMatchers(HttpMethod.GET, USERS + "/*").authenticated()
             .requestMatchers(HttpMethod.PATCH, USERS + "/*").authenticated()
             .requestMatchers(HttpMethod.HEAD, USERS + "/*").denyAll()

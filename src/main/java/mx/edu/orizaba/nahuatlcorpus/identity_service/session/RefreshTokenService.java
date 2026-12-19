@@ -85,7 +85,7 @@ public class RefreshTokenService {
           holder.publicKey(), holder.releaseSecret()), now)
           .orElseThrow(() -> JsonApiFailure.pointer(ErrorCode.INVALID_VALUE, RELEASE_CODE_POINTER));
       store.revokeDevice(holder.id(), now);
-      devices.release(holder.id(), DeviceStore.ReleaseReason.RELEASE_CODE, now);
+      devices.release(holder.id(), DeviceStore.ReleaseReason.RELEASE_CODE, userId, null, now);
       release.pendingUploads().ifPresent(count -> devices.pending(holder.id(), count));
     }
     return devices.register(device.deviceUid(), userId, device.publicKey(), device.name(), now);
@@ -156,7 +156,7 @@ public class RefreshTokenService {
       if (row.device() != null) {
         // Signing out frees the phone: every session it still holds ends with it.
         store.revokeDevice(row.device(), now);
-        devices.release(row.device(), DeviceStore.ReleaseReason.SIGNED_OUT, now);
+        devices.release(row.device(), DeviceStore.ReleaseReason.SIGNED_OUT, userId, null, now);
       }
     });
   }

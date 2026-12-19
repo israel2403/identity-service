@@ -56,7 +56,8 @@ public class RefreshTokenStore {
         """, timestamp(now), family);
   }
 
-  void revokeDevice(UUID device, Instant now) {
+  // The caller holds the owner's user_accounts row lock in the current transaction.
+  public void revokeDevice(UUID device, Instant now) {
     jdbc.update("""
         UPDATE identity_service.refresh_tokens SET revoked_at = ?
         WHERE device_id = ? AND revoked_at IS NULL

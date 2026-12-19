@@ -1,6 +1,7 @@
 package mx.edu.orizaba.nahuatlcorpus.identity_service.user.events;
 
 import java.util.Map;
+import java.util.Set;
 import org.apache.kafka.clients.producer.KafkaProducer;
 import org.apache.kafka.common.serialization.StringSerializer;
 import org.springframework.beans.factory.annotation.Value;
@@ -50,9 +51,12 @@ class KafkaUserConfiguration {
       ObjectMapper json,
       PlatformTransactionManager manager,
       @Value("${identity.kafka.topic:identity.users}") String topic,
-      @Value("${identity.kafka.batch-size:100}") int batchSize) {
-    var publisher = new KafkaUserPublisher(producer, json, topic);
-    return new UserOutboxRelay(outbox, publisher::publish, new TransactionTemplate(manager), batchSize);
+      @Value("${identity.kafka.batch-size:100}") int batchSize,
+      @Value("${identity.kafka.notifications-enabled:false}") boolean notifications,
+      @Value("${identity.kafka.notification-topic:notifications.requested}") String notificationTopic) {
+    var publisher = new KafkaUserPublisher(producer, json, topic, notificationTopic);
+    var streams = notifications ? Set.of(JdbcUserOutbox.USERS, JdbcUserOutbox.NOTIFICATIONS) : Set.of(JdbcUserOutbox.USERS);
+    return new UserOutboxRelay(outbox, publisher::publish, new TransactionTemplate(manager), batchSize, streams);
   }
 
   private static String quote(String value) {
