@@ -19,6 +19,9 @@ identity:
     username: ${IDENTITY_KAFKA_USERNAME:}
     password: ${IDENTITY_KAFKA_PASSWORD:}
     ca-path: ${IDENTITY_KAFKA_CA_PATH:}
+    # Relay account notices to notification-service (topic notifications.requested). Turn on only after
+    # notification-service knows rule A1 and identity's Kafka user may write that topic.
+    notifications-enabled: ${IDENTITY_KAFKA_NOTIFICATIONS_ENABLED:false}
 
 server:
   forward-headers-strategy: native
