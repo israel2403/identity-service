@@ -2,6 +2,7 @@ package mx.edu.orizaba.nahuatlcorpus.identity_service.user.events;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Consumer;
 import lombok.extern.slf4j.Slf4j;
 import mx.edu.orizaba.nahuatlcorpus.identity_service.user.events.JdbcUserOutbox.PendingEvent;
@@ -14,12 +15,23 @@ public class UserOutboxRelay {
   private final Consumer<PendingEvent> publish;
   private final TransactionTemplate transactions;
   private final int batchSize;
+  private final Set<String> streams;
 
   public UserOutboxRelay(
       JdbcUserOutbox outbox,
       Consumer<PendingEvent> publish,
       TransactionTemplate transactions,
       int batchSize) {
+    this(outbox, publish, transactions, batchSize, Set.of(JdbcUserOutbox.USERS));
+  }
+
+  /** [streams]: which outbox rows to relay; notifications only once identity may write their topic. */
+  public UserOutboxRelay(
+      JdbcUserOutbox outbox,
+      Consumer<PendingEvent> publish,
+      TransactionTemplate transactions,
+      int batchSize,
+      Set<String> streams) {
     if (batchSize < 1 || batchSize > 1000) {
       throw new IllegalArgumentException("Kafka batch size must be between 1 and 1000");
     }
@@ -27,6 +39,7 @@ public class UserOutboxRelay {
     this.publish = publish;
     this.transactions = transactions;
     this.batchSize = batchSize;
+    this.streams = Set.copyOf(streams);
   }
 
   @Scheduled(fixedDelayString = "${identity.kafka.interval:2s}")
@@ -37,7 +50,7 @@ public class UserOutboxRelay {
         if (!outbox.tryAcquireRelay()) {
           return;
         }
-        var events = outbox.unpublished(batchSize);
+        var events = outbox.unpublished(batchSize, streams);
         if (events.isEmpty()) {
           return;
         }

@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.RequestDispatcher;
+import mx.edu.orizaba.nahuatlcorpus.identity_service.device.DevicePolicy;
 import mx.edu.orizaba.nahuatlcorpus.identity_service.jsonapi.ErrorCode;
 import mx.edu.orizaba.nahuatlcorpus.identity_service.jsonapi.JsonApi;
 import mx.edu.orizaba.nahuatlcorpus.identity_service.jsonapi.JsonApiErrorController;
@@ -34,7 +35,7 @@ import org.springframework.test.web.servlet.ResultActions;
 
 @WebMvcTest({SessionController.class, RegistrationController.class, UserController.class,
     JsonApiErrorController.class})
-@Import({JsonApi.class, SecurityConfiguration.class})
+@Import({JsonApi.class, SecurityConfiguration.class, DevicePolicy.class})
 class JsonApiFallbackTest {
   private final MockMvc mvc;
 

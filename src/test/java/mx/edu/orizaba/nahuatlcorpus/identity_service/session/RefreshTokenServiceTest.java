@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -23,6 +24,8 @@ import java.util.Base64;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import mx.edu.orizaba.nahuatlcorpus.identity_service.device.DevicePolicy;
+import mx.edu.orizaba.nahuatlcorpus.identity_service.device.DeviceStore;
 import mx.edu.orizaba.nahuatlcorpus.identity_service.security.TokenIssuer;
 import mx.edu.orizaba.nahuatlcorpus.identity_service.user.Role;
 import mx.edu.orizaba.nahuatlcorpus.identity_service.user.UserAccount;
@@ -42,8 +45,9 @@ class RefreshTokenServiceTest {
   private final UUID family = UUID.randomUUID();
   private final UUID id = UUID.randomUUID();
   private final RefreshToken token = RefreshToken.generate();
-  private final RefreshTokenService service =
-      new RefreshTokenService(store, accounts, issuer, Clock.fixed(NOW, ZoneOffset.UTC));
+  private final DeviceStore devices = mock(DeviceStore.class);
+  private final RefreshTokenService service = new RefreshTokenService(
+      store, accounts, issuer, Clock.fixed(NOW, ZoneOffset.UTC), devices, new DevicePolicy(false));
 
   @BeforeEach
   void account() {
@@ -59,7 +63,7 @@ class RefreshTokenServiceTest {
   @Test
   void rotatesUnderAccountLockAndPersistsOnlyTheSuccessorDigest() throws Exception {
     when(store.find(any(byte[].class))).thenReturn(Optional.of(
-        new RefreshTokenStore.StoredToken(id, family, 2, NOW.plusSeconds(1), false)));
+        new RefreshTokenStore.StoredToken(id, family, 2, NOW.plusSeconds(1), false, null)));
     var result = service.rotate(token.value()).orElseThrow();
     assertEquals(family, result.family());
     assertNotEquals(token, result.refresh());
@@ -74,7 +78,7 @@ class RefreshTokenServiceTest {
     var successor = ArgumentCaptor.forClass(UUID.class);
     var digest = ArgumentCaptor.forClass(byte[].class);
     order.verify(store).insert(successor.capture(), eq(family), eq(owner), eq(2),
-        digest.capture(), eq(NOW), eq(result.refreshExpires()));
+        digest.capture(), eq(NOW), eq(result.refreshExpires()), isNull());
     assertArrayEquals(expected, digest.getValue());
     order.verify(store).replace(id, successor.getValue(), NOW);
   }
@@ -82,7 +86,7 @@ class RefreshTokenServiceTest {
   @Test
   void revokedTokenReplayRevokesFamilyWithoutIssuingAnything() {
     when(store.find(any(byte[].class))).thenReturn(Optional.of(
-        new RefreshTokenStore.StoredToken(id, family, 2, NOW.plusSeconds(1), true)));
+        new RefreshTokenStore.StoredToken(id, family, 2, NOW.plusSeconds(1), true, null)));
     assertTrue(service.rotate(token.value()).isEmpty());
     verify(store).revokeFamily(family, NOW);
     verifyNoInteractions(issuer);
@@ -91,9 +95,9 @@ class RefreshTokenServiceTest {
   @Test
   void rejectsExpiredStaleAndDisabledTokens() {
     when(store.find(any(byte[].class))).thenReturn(
-        Optional.of(new RefreshTokenStore.StoredToken(id, family, 2, NOW, false)),
-        Optional.of(new RefreshTokenStore.StoredToken(id, family, 1, NOW.plusSeconds(1), false)),
-        Optional.of(new RefreshTokenStore.StoredToken(id, family, 2, NOW.plusSeconds(1), false)));
+        Optional.of(new RefreshTokenStore.StoredToken(id, family, 2, NOW, false, null)),
+        Optional.of(new RefreshTokenStore.StoredToken(id, family, 1, NOW.plusSeconds(1), false, null)),
+        Optional.of(new RefreshTokenStore.StoredToken(id, family, 2, NOW.plusSeconds(1), false, null)));
     assertTrue(service.rotate(token.value()).isEmpty());
     assertTrue(service.rotate(token.value()).isEmpty());
     when(account.getStatus()).thenReturn(UserStatus.DISABLED);
@@ -105,7 +109,7 @@ class RefreshTokenServiceTest {
   @Test
   void logoutOnlyRevokesTheOwnersFamilyEvenWhenTokenWasAlreadyRotated() {
     when(store.find(any(byte[].class))).thenReturn(Optional.of(
-        new RefreshTokenStore.StoredToken(id, family, 2, NOW.plusSeconds(1), true)));
+        new RefreshTokenStore.StoredToken(id, family, 2, NOW.plusSeconds(1), true, null)));
     service.logout(UUID.randomUUID(), token.value());
     verify(store, never()).revokeFamily(any(), any());
     service.logout(owner, token.value());

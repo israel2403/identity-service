@@ -12,6 +12,7 @@ public enum ErrorCode {
   RESOURCE_ALREADY_EXISTS(409, "Resource already exists"),
   VERSION_CONFLICT(409, "Version conflict"),
   INVALID_STATE_TRANSITION(409, "Invalid state transition"),
+  DEVICE_IN_USE(409, "Device in use"),
   UNSUPPORTED_MEDIA_TYPE(415, "Unsupported media type"),
   NOT_ACCEPTABLE(406, "Not acceptable"),
   METHOD_NOT_ALLOWED(405, "Method not allowed"),
