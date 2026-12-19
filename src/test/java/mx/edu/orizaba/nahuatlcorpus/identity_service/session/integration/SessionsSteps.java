@@ -35,6 +35,10 @@ public class SessionsSteps {
     writer.create("Fixture contributor", email, passwords.encode(PASSWORD));
   }
 
+  String email() {
+    return email;
+  }
+
   @When("the user logs in and rotates the refresh token")
   public void rotate() throws Exception {
     var login = SessionApi.send(port, "POST", SESSIONS, null, SessionApi.login(email, PASSWORD));

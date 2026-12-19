@@ -2,9 +2,15 @@ package mx.edu.orizaba.nahuatlcorpus.identity_service.session;
 
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
+import java.time.Instant;
+import java.time.format.DateTimeParseException;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.Set;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import mx.edu.orizaba.nahuatlcorpus.identity_service.device.DeviceLogin;
+import mx.edu.orizaba.nahuatlcorpus.identity_service.device.DevicePolicy;
 import mx.edu.orizaba.nahuatlcorpus.identity_service.jsonapi.ErrorCode;
 import mx.edu.orizaba.nahuatlcorpus.identity_service.jsonapi.JsonApi;
 import mx.edu.orizaba.nahuatlcorpus.identity_service.jsonapi.JsonApiDocument;
@@ -22,24 +28,98 @@ import tools.jackson.databind.JsonNode;
 @RequestMapping("/api/v1/sessions")
 @RequiredArgsConstructor
 class SessionController {
+  private static final Set<String> DEVICE_FIELDS =
+      Set.of("deviceId", "devicePublicKey", "deviceName", "deviceSignedAt", "deviceProof");
+  private static final Set<String> LOGIN_FIELDS = union(Set.of("email", "password"), DEVICE_FIELDS);
+  private static final int MAX_PENDING_UPLOADS = 100_000;
+
   private final SessionService sessions;
   private final RefreshTokenService refreshTokens;
   private final JsonApi jsonApi;
+  private final DevicePolicy devicePolicy;
 
   @PostMapping
   public ResponseEntity<String> login(HttpServletRequest request) throws IOException {
-    var fields = attributes(request, Set.of("email", "password"));
-    var tokens = sessions.login(
-        string(fields, "email"), string(fields, "password"), request.getRemoteAddr());
+    var fields = attributes(request, LOGIN_FIELDS);
+    String email = string(fields, "email");
+    String password = string(fields, "password");
+    var tokens = sessions.login(email, password, request.getRemoteAddr(), device(fields));
     return response(201, tokens);
   }
 
   @PostMapping("/refresh")
   public ResponseEntity<String> refresh(HttpServletRequest request) throws IOException {
-    var fields = attributes(request, Set.of("refreshToken"));
-    var tokens = refreshTokens.rotate(string(fields, "refreshToken"))
+    var fields = attributes(request, Set.of("refreshToken", "pendingUploads"));
+    var tokens = refreshTokens.rotate(string(fields, "refreshToken"), pendingUploads(fields))
         .orElseThrow(() -> new JsonApiFailure(ErrorCode.INVALID_REFRESH_TOKEN));
     return response(200, tokens);
+  }
+
+  /** All device fields or none; none is refused once devices are required. */
+  private DeviceLogin device(JsonNode fields) {
+    boolean any = DEVICE_FIELDS.stream().anyMatch(fields::has);
+    if (!any && !devicePolicy.required()) {
+      return null;
+    }
+    UUID deviceUid = uuid(string(fields, "deviceId"), "deviceId");
+    String publicKey = bounded(string(fields, "devicePublicKey"), "devicePublicKey", 1024);
+    String name = deviceName(string(fields, "deviceName"));
+    String signedAt = string(fields, "deviceSignedAt");
+    String proof = bounded(string(fields, "deviceProof"), "deviceProof", 200);
+    return new DeviceLogin(deviceUid, publicKey, name, signedAt, instant(signedAt), proof);
+  }
+
+  private static Integer pendingUploads(JsonNode fields) {
+    var node = fields.get("pendingUploads");
+    if (node == null) {
+      return null;
+    }
+    if (!node.isIntegralNumber()) {
+      throw JsonApiFailure.pointer(ErrorCode.INVALID_TYPE, "/data/attributes/pendingUploads");
+    }
+    if (!node.canConvertToInt() || node.intValue() < 0 || node.intValue() > MAX_PENDING_UPLOADS) {
+      throw JsonApiFailure.pointer(ErrorCode.INVALID_VALUE, "/data/attributes/pendingUploads");
+    }
+    return node.intValue();
+  }
+
+  private static UUID uuid(String value, String field) {
+    try {
+      return UUID.fromString(value);
+    } catch (IllegalArgumentException failure) {
+      throw JsonApiFailure.pointer(ErrorCode.INVALID_VALUE, "/data/attributes/" + field);
+    }
+  }
+
+  private static Instant instant(String value) {
+    try {
+      return Instant.parse(value);
+    } catch (DateTimeParseException failure) {
+      throw JsonApiFailure.pointer(ErrorCode.INVALID_VALUE, "/data/attributes/deviceSignedAt");
+    }
+  }
+
+  private static String bounded(String value, String field, int max) {
+    if (value.isEmpty() || value.length() > max) {
+      throw JsonApiFailure.pointer(ErrorCode.INVALID_VALUE, "/data/attributes/" + field);
+    }
+    return value;
+  }
+
+  /** Shown to the account's owner on another phone: printable text only, 1 to 100 characters. */
+  private static String deviceName(String value) {
+    String name = value.strip();
+    if (name.isEmpty() || name.codePointCount(0, name.length()) > 100
+        || name.codePoints().anyMatch(Character::isISOControl)) {
+      throw JsonApiFailure.pointer(ErrorCode.INVALID_VALUE, "/data/attributes/deviceName");
+    }
+    return name;
+  }
+
+  private static Set<String> union(Set<String> first, Set<String> second) {
+    var all = new HashSet<>(first);
+    all.addAll(second);
+    return Set.copyOf(all);
   }
 
   @DeleteMapping("/current")

@@ -55,6 +55,11 @@
         "title": "Invalid state transition"
     },
     {
+        "code": "DEVICE_IN_USE",
+        "status": 409,
+        "title": "Device in use"
+    },
+    {
         "code": "UNSUPPORTED_MEDIA_TYPE",
         "status": 415,
         "title": "Unsupported media type"

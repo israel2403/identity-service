@@ -118,6 +118,9 @@ public class JsonApiExceptionHandler {
     if (failure.sourceValue() != null) {
       error.put("source", Map.of(failure.sourceMember(), failure.sourceValue()));
     }
+    if (failure.meta() != null) {
+      error.put("meta", failure.meta());
+    }
     return error;
   }
 
