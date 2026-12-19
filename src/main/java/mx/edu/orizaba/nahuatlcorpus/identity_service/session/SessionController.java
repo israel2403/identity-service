@@ -30,7 +30,8 @@ import tools.jackson.databind.JsonNode;
 class SessionController {
   private static final Set<String> DEVICE_FIELDS =
       Set.of("deviceId", "devicePublicKey", "deviceName", "deviceSignedAt", "deviceProof");
-  private static final Set<String> LOGIN_FIELDS = union(Set.of("email", "password"), DEVICE_FIELDS);
+  private static final Set<String> LOGIN_FIELDS =
+      union(Set.of("email", "password", "releaseCode"), DEVICE_FIELDS);
   private static final int MAX_PENDING_UPLOADS = 100_000;
 
   private final SessionService sessions;
@@ -59,6 +60,10 @@ class SessionController {
   private DeviceLogin device(JsonNode fields) {
     boolean any = DEVICE_FIELDS.stream().anyMatch(fields::has);
     if (!any && !devicePolicy.required()) {
+      if (fields.has("releaseCode")) {
+        // Only a phone can take over from another phone.
+        throw JsonApiFailure.pointer(ErrorCode.REQUIRED_FIELD, "/data/attributes");
+      }
       return null;
     }
     UUID deviceUid = uuid(string(fields, "deviceId"), "deviceId");
@@ -66,7 +71,9 @@ class SessionController {
     String name = deviceName(string(fields, "deviceName"));
     String signedAt = string(fields, "deviceSignedAt");
     String proof = bounded(string(fields, "deviceProof"), "deviceProof", 200);
-    return new DeviceLogin(deviceUid, publicKey, name, signedAt, instant(signedAt), proof);
+    String releaseCode = fields.has("releaseCode")
+        ? bounded(string(fields, "releaseCode"), "releaseCode", 300) : null;
+    return new DeviceLogin(deviceUid, publicKey, name, signedAt, instant(signedAt), proof, releaseCode);
   }
 
   private static Integer pendingUploads(JsonNode fields) {

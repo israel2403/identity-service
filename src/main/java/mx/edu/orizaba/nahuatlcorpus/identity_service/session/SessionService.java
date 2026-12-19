@@ -33,7 +33,15 @@ class SessionService {
         attempt.failed();
         throw new JsonApiFailure(ErrorCode.INVALID_CREDENTIALS);
       }
-      return refreshTokens.start(user.get(), device, email);
+      try {
+        return refreshTokens.start(user.get(), device, email);
+      } catch (JsonApiFailure failure) {
+        // A wrong release code counts like a wrong password, so codes can't be guessed.
+        if (RefreshTokenService.RELEASE_CODE_POINTER.equals(failure.sourceValue())) {
+          attempt.failed();
+        }
+        throw failure;
+      }
     }
   }
 }

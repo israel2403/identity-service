@@ -10,7 +10,9 @@ import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
 import java.net.http.HttpResponse;
+import java.time.Instant;
 import java.util.Map;
+import java.util.UUID;
 import mx.edu.orizaba.nahuatlcorpus.identity_service.jsonapi.ErrorCode;
 import org.springframework.boot.test.web.server.LocalServerPort;
 
@@ -18,8 +20,11 @@ public class DevicesSteps {
   private final SessionsSteps account;
   @LocalServerPort private int port;
 
+  private TestPhone firstPhone;
+  private HttpResponse<String> firstLogin;
   private HttpResponse<String> firstSession;
   private HttpResponse<String> response;
+  private String releaseCode;
 
   public DevicesSteps(SessionsSteps account) {
     this.account = account;
@@ -27,9 +32,11 @@ public class DevicesSteps {
 
   @Given("the user is signed in on a phone named {string} holding {int} unsent recordings")
   public void signedIn(String name, int pending) throws Exception {
+    firstPhone = new TestPhone(name);
     var login = SessionApi.send(port, "POST", SESSIONS, null,
-        SessionApi.document("sessions", new TestPhone(name).login(account.email(), PASSWORD)));
+        SessionApi.document("sessions", firstPhone.login(account.email(), PASSWORD)));
     assertEquals(201, login.statusCode());
+    firstLogin = login;
     firstSession = SessionApi.send(port, "POST", REFRESH, null, SessionApi.document("sessions",
         Map.of("refreshToken", SessionApi.refreshValue(login), "pendingUploads", pending)));
     assertEquals(200, firstSession.statusCode());
@@ -39,6 +46,27 @@ public class DevicesSteps {
   public void otherPhone() throws Exception {
     response = SessionApi.send(port, "POST", SESSIONS, null,
         SessionApi.document("sessions", new TestPhone("Samsung A15").login(account.email(), PASSWORD)));
+  }
+
+  @When("that phone shows a release code saying {int} recordings are still on it")
+  public void releaseCode(int pending) {
+    var document = SessionApi.body(firstLogin);
+    var user = UUID.fromString(document.at("/data/relationships/user/data/id").stringValue());
+    releaseCode = firstPhone.releaseQr(user, document.at("/data/attributes/deviceReleaseSecret").stringValue(),
+        Instant.now(), pending);
+  }
+
+  @When("the user signs in on another phone with that code")
+  public void otherPhoneWithCode() throws Exception {
+    var attributes = new TestPhone("Samsung A15").login(account.email(), PASSWORD);
+    attributes.put("releaseCode", releaseCode);
+    response = SessionApi.send(port, "POST", SESSIONS, null, SessionApi.document("sessions", attributes));
+  }
+
+  @Then("the first phone can no longer renew its sign-in")
+  public void firstSignedOut() throws Exception {
+    SessionApi.assertError(SessionApi.send(port, "POST", REFRESH, null,
+        SessionApi.refresh(SessionApi.refreshValue(firstSession))), ErrorCode.INVALID_REFRESH_TOKEN);
   }
 
   @Then("the sign-in is refused naming {string} with {int} unsent recordings")

@@ -12,6 +12,7 @@ import mx.edu.orizaba.nahuatlcorpus.identity_service.device.DeviceKeys;
 import mx.edu.orizaba.nahuatlcorpus.identity_service.device.DeviceLogin;
 import mx.edu.orizaba.nahuatlcorpus.identity_service.device.DevicePolicy;
 import mx.edu.orizaba.nahuatlcorpus.identity_service.device.DeviceStore;
+import mx.edu.orizaba.nahuatlcorpus.identity_service.device.ReleaseCodes;
 import mx.edu.orizaba.nahuatlcorpus.identity_service.jsonapi.ErrorCode;
 import mx.edu.orizaba.nahuatlcorpus.identity_service.jsonapi.JsonApiFailure;
 import mx.edu.orizaba.nahuatlcorpus.identity_service.security.TokenIssuer;
@@ -26,6 +27,8 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class RefreshTokenService {
   private static final Duration REFRESH_TTL = Duration.ofDays(30);
+  /** Where a wrong release code is reported; SessionService counts it as a failed sign-in attempt. */
+  static final String RELEASE_CODE_POINTER = "/data/attributes/releaseCode";
 
   private final RefreshTokenStore store;
   private final UserAccountRepository accounts;
@@ -52,11 +55,11 @@ public class RefreshTokenService {
       throw new JsonApiFailure(ErrorCode.ACCOUNT_DISABLED);
     }
     Instant now = now();
-    UUID deviceId = device == null ? null : bindDevice(userId, device, email, now);
-    return issue(user, UUID.randomUUID(), UUID.randomUUID(), now, deviceId);
+    var bound = device == null ? null : bindDevice(userId, device, email, now);
+    return issue(user, UUID.randomUUID(), UUID.randomUUID(), now, bound);
   }
 
-  private UUID bindDevice(UUID userId, DeviceLogin device, String email, Instant now) {
+  private DeviceStore.Registration bindDevice(UUID userId, DeviceLogin device, String email, Instant now) {
     var known = devices.find(device.deviceUid(), userId);
     if (known.isPresent() && !known.get().publicKey().equals(device.publicKey())) {
       throw JsonApiFailure.pointer(ErrorCode.INVALID_VALUE, "/data/attributes/devicePublicKey");
@@ -69,12 +72,22 @@ public class RefreshTokenService {
     if (Duration.between(device.signedAtInstant(), now).abs().compareTo(DevicePolicy.CLOCK_TOLERANCE) > 0) {
       throw JsonApiFailure.pointer(ErrorCode.INVALID_VALUE, "/data/attributes/deviceSignedAt");
     }
-    devices.activeOther(userId, device.deviceUid(), now).ifPresent(other -> {
-      throw JsonApiFailure.withMeta(ErrorCode.DEVICE_IN_USE, Map.of(
-          "deviceName", other.name(),
-          "lastSeenAt", other.lastSeenAt().toString(),
-          "pendingUploads", other.pendingUploads()));
-    });
+    var other = devices.activeOther(userId, device.deviceUid(), now);
+    if (other.isPresent()) {
+      var holder = other.get();
+      if (device.releaseCode() == null) {
+        throw JsonApiFailure.withMeta(ErrorCode.DEVICE_IN_USE, Map.of(
+            "deviceName", holder.name(),
+            "lastSeenAt", holder.lastSeenAt().toString(),
+            "pendingUploads", holder.pendingUploads()));
+      }
+      var release = ReleaseCodes.verify(device.releaseCode(), new ReleaseCodes.Holder(userId, holder.deviceUid(),
+          holder.publicKey(), holder.releaseSecret()), now)
+          .orElseThrow(() -> JsonApiFailure.pointer(ErrorCode.INVALID_VALUE, RELEASE_CODE_POINTER));
+      store.revokeDevice(holder.id(), now);
+      devices.release(holder.id(), DeviceStore.ReleaseReason.RELEASE_CODE, now);
+      release.pendingUploads().ifPresent(count -> devices.pending(holder.id(), count));
+    }
     return devices.register(device.deviceUid(), userId, device.publicKey(), device.name(), now);
   }
 
@@ -119,7 +132,7 @@ public class RefreshTokenService {
       return Optional.empty();
     }
     UUID successor = UUID.randomUUID();
-    var session = issue(account, row.family(), successor, now, row.device());
+    var session = issue(account, row.family(), successor, now, row.device(), null);
     store.replace(row.id(), successor, now);
     if (row.device() != null) {
       devices.seen(row.device(), pendingUploads, now);
@@ -148,13 +161,20 @@ public class RefreshTokenService {
     });
   }
 
-  private SessionTokens issue(UserAccount account, UUID family, UUID id, Instant now, UUID device) {
+  private SessionTokens issue(UserAccount account, UUID family, UUID id, Instant now,
+      DeviceStore.Registration bound) {
+    return issue(account, family, id, now, bound == null ? null : bound.id(),
+        bound == null ? null : bound.releaseSecret());
+  }
+
+  private SessionTokens issue(UserAccount account, UUID family, UUID id, Instant now, UUID device,
+      byte[] releaseSecret) {
     var user = UserView.from(account);
     var access = issuer.issue(user, account.getRolesVersion());
     var refresh = RefreshToken.generate();
     Instant expires = now.plus(REFRESH_TTL);
     store.insert(id, family, user.id(), account.getRolesVersion(), refresh.hash(), now, expires, device);
-    return new SessionTokens(family, access, refresh, expires, user);
+    return new SessionTokens(family, access, refresh, expires, user, releaseSecret);
   }
 
   private Instant now() {
