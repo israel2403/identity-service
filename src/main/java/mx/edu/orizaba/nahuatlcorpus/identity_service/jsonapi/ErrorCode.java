@@ -35,6 +35,7 @@ public enum ErrorCode {
   INVALID_REFRESH_TOKEN(401, "Invalid refresh token"),
   ACCOUNT_DISABLED(403, "Account disabled"),
   INSUFFICIENT_ROLE(403, "Insufficient role"),
+  UPLOAD_PERIOD_ENDED(403, "Upload period ended"),
   ROLE_ASSIGNMENT_FORBIDDEN(403, "Role assignment forbidden"),
   CLIENT_ID_NOT_SUPPORTED(403, "Client id not supported"),
   RESOURCE_NOT_FOUND(404, "Resource not found"),
