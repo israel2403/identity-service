@@ -89,6 +89,7 @@ class UploadGrantApiIT {
     assertEquals(List.of("nahuatl-corpus-uploads"), claims.getAudience());
     assertEquals(userId.toString(), claims.getSubject());
     assertEquals(old.id.toString(), claims.getStringClaim("device"));
+    assertEquals("Fixture contributor", claims.getStringClaim("name"));
     assertEquals(releasedAt.getEpochSecond(), claims.getLongClaim("recorded_before"));
     assertNull(claims.getClaim("roles"), "an upload token carries no role");
     assertTrue(claims.getExpirationTime().toInstant().isBefore(Instant.now().plus(Duration.ofMinutes(16))));

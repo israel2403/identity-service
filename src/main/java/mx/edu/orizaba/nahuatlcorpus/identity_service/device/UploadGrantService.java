@@ -63,7 +63,8 @@ public class UploadGrantService {
       if (!now.isBefore(phone.uploadsUntil())) {
         throw new JsonApiFailure(ErrorCode.UPLOAD_PERIOD_ENDED);
       }
-      return new Grant(tokens.issueUpload(request.user(), request.deviceUid(), phone.releasedAt()),
+      return new Grant(tokens.issueUpload(request.user(), account.get().getFullname(), request.deviceUid(),
+          phone.releasedAt()),
           phone.releasedAt(), phone.uploadsUntil());
     }
   }

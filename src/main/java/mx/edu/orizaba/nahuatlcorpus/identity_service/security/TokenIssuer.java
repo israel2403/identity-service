@@ -57,7 +57,7 @@ public class TokenIssuer {
    * A token that only lets a freed phone send recordings it made before [recordedBefore]. No roles,
    * and an audience of its own, so no other API accepts it.
    */
-  public AccessToken issueUpload(UUID user, UUID deviceUid, Instant recordedBefore) {
+  public AccessToken issueUpload(UUID user, String name, UUID deviceUid, Instant recordedBefore) {
     if (!keys.available()) {
       throw new JsonApiFailure(ErrorCode.SERVICE_UNAVAILABLE);
     }
@@ -70,6 +70,7 @@ public class TokenIssuer {
         .issueTime(Date.from(issued))
         .expirationTime(Date.from(expires))
         .jwtID(UUID.randomUUID().toString())
+        .claim("name", name)
         .claim("device", deviceUid.toString())
         .claim("recorded_before", recordedBefore.getEpochSecond())
         .build();

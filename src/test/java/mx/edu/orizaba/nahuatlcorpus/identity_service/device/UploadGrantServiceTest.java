@@ -52,7 +52,8 @@ class UploadGrantServiceTest {
     when(limiter.begin(any(), any())).thenReturn(attempt);
     when(accounts.findById(user)).thenReturn(Optional.of(account));
     when(account.getStatus()).thenReturn(UserStatus.ACTIVE);
-    when(tokens.issueUpload(user, phone, RELEASED)).thenReturn(token);
+    when(account.getFullname()).thenReturn("Ana López");
+    when(tokens.issueUpload(user, "Ana López", phone, RELEASED)).thenReturn(token);
   }
 
   @Test
@@ -73,7 +74,7 @@ class UploadGrantServiceTest {
     assertCode(ErrorCode.INVALID_CREDENTIALS,
         new UploadGrantService.Request(user, phone, NOW.toString(), NOW, sign(NOW.minusSeconds(1))));
     verify(attempt, times(2)).failed();
-    verify(tokens, never()).issueUpload(any(), any(), any());
+    verify(tokens, never()).issueUpload(any(), any(), any(), any());
   }
 
   @Test
