@@ -39,6 +39,7 @@ public enum ErrorCode {
   ROLE_ASSIGNMENT_FORBIDDEN(403, "Role assignment forbidden"),
   CLIENT_ID_NOT_SUPPORTED(403, "Client id not supported"),
   RESOURCE_NOT_FOUND(404, "Resource not found"),
+  APP_UPDATE_REQUIRED(426, "App update required"),
   TOO_MANY_REQUESTS(429, "Too many requests"),
   TOO_MANY_LOGIN_ATTEMPTS(429, "Too many login attempts"),
   SERVICE_UNAVAILABLE(503, "Service unavailable"),

@@ -190,6 +190,11 @@
         "title": "Resource not found"
     },
     {
+        "code": "APP_UPDATE_REQUIRED",
+        "status": 426,
+        "title": "App update required"
+    },
+    {
         "code": "TOO_MANY_REQUESTS",
         "status": 429,
         "title": "Too many requests"
