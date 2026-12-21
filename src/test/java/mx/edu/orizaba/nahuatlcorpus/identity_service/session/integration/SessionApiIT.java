@@ -56,7 +56,8 @@ import org.springframework.test.context.DynamicPropertySource;
 import tools.jackson.databind.json.JsonMapper;
 
 @ActiveProfiles("test")
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+    properties = "identity.app.min-version-code=10")
 @Import(RegistrationApiTestConfiguration.class)
 @ExtendWith(OutputCaptureExtension.class)
 class SessionApiIT {
@@ -153,6 +154,49 @@ class SessionApiIT {
         .POST(HttpRequest.BodyPublishers.ofString(login(userEmail, password)))
         .build();
     return client.send(request, HttpResponse.BodyHandlers.ofString());
+  }
+
+  @Test
+  void loginRequiresAnUpdateOnlyForOlderApps() throws Exception {
+    var credentials = login(userEmail, PASSWORD);
+    assertUpdateRequired(postWithVersion(SESSIONS, credentials, "9"));
+    for (String version : List.of("10", "11")) {
+      var response = postWithVersion(SESSIONS, credentials, version);
+      assertEquals(201, response.statusCode());
+      assertFalse(access(response).isBlank());
+    }
+    assertEquals(201, send("POST", SESSIONS, null, credentials).statusCode());
+  }
+
+  @Test
+  void rejectedRefreshLeavesTheTokenUsableAfterUpdate() throws Exception {
+    var session = send("POST", SESSIONS, null, login(userEmail, PASSWORD));
+    var request = refresh(refreshValue(session));
+    assertUpdateRequired(postWithVersion(REFRESH, request, "9"));
+    assertEquals(200, postWithVersion(REFRESH, request, "10").statusCode());
+  }
+
+  private static void assertUpdateRequired(HttpResponse<String> response) {
+    assertError(response, ErrorCode.APP_UPDATE_REQUIRED);
+    assertEquals(426, response.statusCode());
+    assertEquals(10, body(response).at("/errors/0/meta/minVersionCode").intValue());
+    assertTrue(response.headers().allValues("Set-Cookie").isEmpty());
+    assertFalse(response.body().contains("accessToken"));
+    assertFalse(response.body().contains("refreshToken"));
+  }
+
+  private HttpResponse<String> postWithVersion(String path, String document, String version)
+      throws Exception {
+    var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
+        .timeout(Duration.ofSeconds(10))
+        .header("Accept", JsonApiMedia.JSON_API)
+        .header("Content-Type", JsonApiMedia.JSON_API)
+        .header("X-App-Version", version)
+        .POST(HttpRequest.BodyPublishers.ofString(document))
+        .build();
+    try (var client = HttpClient.newHttpClient()) {
+      return client.send(request, HttpResponse.BodyHandlers.ofString());
+    }
   }
 
   @Test
@@ -260,6 +304,8 @@ class SessionApiIT {
 
   @Test
   void loginFailuresShareResponseAndEventuallyReturnRetryAfter() throws Exception {
+    // A rejected app must leave all ten failed attempts available.
+    assertUpdateRequired(postWithVersion(SESSIONS, login(userEmail, "wrong password"), "9"));
     String unknown = SessionApi.accountEmail();
     for (String email : List.of(userEmail, unknown)) {
       for (int i = 0; i < 10; i++) {

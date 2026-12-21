@@ -35,7 +35,7 @@ import org.springframework.test.web.servlet.ResultActions;
 
 @WebMvcTest({SessionController.class, RegistrationController.class, UserController.class,
     JsonApiErrorController.class})
-@Import({JsonApi.class, SecurityConfiguration.class, DevicePolicy.class})
+@Import({JsonApi.class, SecurityConfiguration.class, DevicePolicy.class, AppVersionPolicy.class})
 class JsonApiFallbackTest {
   private final MockMvc mvc;
 

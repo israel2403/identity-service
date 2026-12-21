@@ -38,9 +38,11 @@ class SessionController {
   private final RefreshTokenService refreshTokens;
   private final JsonApi jsonApi;
   private final DevicePolicy devicePolicy;
+  private final AppVersionPolicy appVersionPolicy;
 
   @PostMapping
   public ResponseEntity<String> login(HttpServletRequest request) throws IOException {
+    appVersionPolicy.check(request.getHeader("X-App-Version"));
     var fields = attributes(request, LOGIN_FIELDS);
     String email = string(fields, "email");
     String password = string(fields, "password");
@@ -50,6 +52,7 @@ class SessionController {
 
   @PostMapping("/refresh")
   public ResponseEntity<String> refresh(HttpServletRequest request) throws IOException {
+    appVersionPolicy.check(request.getHeader("X-App-Version"));
     var fields = attributes(request, Set.of("refreshToken", "pendingUploads"));
     var tokens = refreshTokens.rotate(string(fields, "refreshToken"), pendingUploads(fields))
         .orElseThrow(() -> new JsonApiFailure(ErrorCode.INVALID_REFRESH_TOKEN));
