@@ -123,7 +123,7 @@ module.exports = async function run({
         const tests = await testsResponse.json();
         core.summary.addRaw(`\nTests: **${tests.passCount} passed**, ${tests.failCount} failed, ${tests.skipCount} skipped.\n`);
       }
-      core.summary.addRaw('\nTest details, coverage, security reports and image digest are available in Jenkins under **Test Result** and **Artifacts**.\n');
+      core.summary.addRaw('\nSee **Test Result** and **Artifacts** in Jenkins for test details, coverage, security reports and the image digest when published.\n');
       await core.summary.write();
       if (build.result !== 'SUCCESS') throw new Error(`Jenkins final result: ${build.result}`);
       return;
