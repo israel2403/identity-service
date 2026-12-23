@@ -35,6 +35,10 @@ pipeline {
                         error('Checked-out commit differs from requested commit')
                     }
                     env.BUILD_SHA = actual
+                    env.MAIN_SHA = sh(script: 'git rev-parse refs/remotes/origin/main', returnStdout: true).trim()
+                    if (env.BUILD_SHA != env.MAIN_SHA) {
+                        echo "Skipping image publication: ${env.BUILD_SHA} is not the tip of main (${env.MAIN_SHA})"
+                    }
                     env.IMAGE_REF = "${env.IMAGE_REPOSITORY}:sha-${actual}-build-${env.BUILD_NUMBER}"
                 }
                 sh 'sh ci/prepare-tools.sh'
@@ -75,6 +79,7 @@ pipeline {
             steps { sh 'sh ci/smoke-test.sh' }
         }
         stage('Publish image') {
+            when { expression { env.BUILD_SHA == env.MAIN_SHA } }
             steps {
                 withCredentials([usernamePassword(credentialsId: 'dockerhub-identity-service',
                         usernameVariable: 'DOCKERHUB_USER', passwordVariable: 'DOCKERHUB_TOKEN')]) {

@@ -71,6 +71,16 @@ test('logs stage transitions once and publishes stage timings and test counts', 
   assert.ok(h.summary.some(item => item.method === 'addRaw' && item.args[0].includes('6 passed')));
 });
 
+test('accepts successful CI with image publication skipped and no artifacts', async () => {
+  const h = harness();
+  const publish = { id: '2', name: 'Publish image', status: 'NOT_EXECUTED', durationMillis: 0 };
+  await run({ core: h.core, env, mode: 'watch', fetch: watchFetch([
+    { building: false, result: 'SUCCESS', stages: [stage('SUCCESS'), publish] },
+  ]) });
+  assert.ok(h.logs.some(line => line.includes('Publish image: NOT_EXECUTED')));
+  assert.ok(h.summary.some(item => item.method === 'write'));
+});
+
 test('publishes failed stage results even when compilation produced no test report', async () => {
   const h = harness();
   await assert.rejects(run({ core: h.core, env, mode: 'watch', fetch: watchFetch([
