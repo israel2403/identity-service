@@ -15,6 +15,11 @@ identity:
     # Minimum Android versionCode for sign-in and refresh. Zero disables the check.
     min-version-code: ${IDENTITY_APP_MIN_VERSION_CODE:0}
 
+  devices:
+    # Roles that work only from the phone app: their logins must name a registered phone (one phone
+    # per account). Other accounts (admin console, service accounts) sign in with email and password.
+    required-roles: ${IDENTITY_DEVICES_REQUIRED_ROLES:CONTRIBUTOR,SPECIALIST}
+
   trusted-proxies: '10\.42\.\d{1,3}\.\d{1,3}|127\.0\.0\.1'
 
   kafka:

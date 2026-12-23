@@ -3,3 +3,8 @@ spring:
     user:
       name: integration-test
       password: integration-test-only
+
+identity:
+  devices:
+    # Most tests sign in without a phone; DevicesRequiredIT and PhoneRolesIT turn the rules on.
+    required-roles: ""

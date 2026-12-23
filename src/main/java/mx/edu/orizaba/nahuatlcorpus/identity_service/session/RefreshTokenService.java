@@ -54,6 +54,10 @@ public class RefreshTokenService {
     if (user.getStatus() != UserStatus.ACTIVE) {
       throw new JsonApiFailure(ErrorCode.ACCOUNT_DISABLED);
     }
+    if (device == null && policy.requiredFor(user.getRoles())) {
+      // Contributors and specialists work only from the phone app: a login without a phone is refused.
+      throw JsonApiFailure.pointer(ErrorCode.REQUIRED_FIELD, "/data/attributes/deviceId");
+    }
     Instant now = now();
     var bound = device == null ? null : bindDevice(userId, device, email, now);
     return issue(user, UUID.randomUUID(), UUID.randomUUID(), now, bound);
@@ -128,8 +132,8 @@ public class RefreshTokenService {
         || account.getStatus() != UserStatus.ACTIVE) {
       return Optional.empty();
     }
-    if (row.device() == null && policy.required()) {
-      // Started before phones were registered: the phone must sign in again and name itself.
+    if (row.device() == null && policy.requiredFor(account.getRoles())) {
+      // Started without a phone: a phone-only account must sign in again from the app and name its phone.
       return Optional.empty();
     }
     UUID successor = UUID.randomUUID();
